@@ -6,7 +6,8 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 
 class HiddenDisplaySuite extends AnyFunSuite {
-  private val desktop = Map("DISPLAY" -> ":0", "WAYLAND_DISPLAY" -> "wayland-0", "XDG_SESSION_TYPE" -> "wayland")
+  // no number that a hidden display may get: on a computer without a desktop it is the first, :0
+  private val desktop = Map("DISPLAY" -> ":54321", "WAYLAND_DISPLAY" -> "wayland-0", "XDG_SESSION_TYPE" -> "wayland")
 
   test("what tools/hidden-display starts sees the hidden display alone, whatever the desktop is") {
     val out = Files.createTempFile("prostor-hidden-display", ".txt")
