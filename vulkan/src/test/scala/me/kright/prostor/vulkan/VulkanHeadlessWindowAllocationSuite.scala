@@ -1,0 +1,3 @@
+package me.kright.prostor.vulkan
+
+class VulkanHeadlessWindowAllocationSuite extends VulkanWindowAllocationTests with VulkanHeadlessWindows

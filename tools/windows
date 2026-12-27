@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Runs the engine on a machine with Windows and OpenSSH: built here, sent to C:\prostor there, where all of it stays, its caches too. The exit code is that of the program.
+#   WINDOWS="ssh [options] user@host" tools/windows send                         # classes, jars, sources and models: what is newer than the last time
+#   … tools/windows test <module> [<suite class>...]                             # all suites of the module if none is named
+#   … tools/windows run <module> <main class> [<argument>...]                    # from the root of the sources
+# JDK=<zip of a JDK for Windows> brings Java, needed by the first `send` alone; JVM="<options>" are added to those of the program,
+# SET="<name>=<value> ..." to its environment.
+# A session of ssh has no desktop: with DESKTOP=yes the program opens its windows on that of whoever is logged in there, by a task of the scheduler that is removed after.
+set -euo pipefail
+
+# in braces it is read as a whole: this file too may be edited while it runs
+{
+usage() { sed -n '3,8s/^# //p' "$0" >&2; exit 2; }
+[[ -n ${WINDOWS:-} ]] || usage
+host=${WINDOWS##* } ssh=${WINDOWS% *}
+root=$(cd "$(dirname "$0")/.." && pwd)
+state=$root/target/windows
+cd "$root"
+
+folder_of() { sed -nE "s/^lazy val $1 = project\$/$1/p; s/^lazy val $1 = \(project in file\(\"(.+)\"\)\)\$/\1/p" build.sbt; }
+# what sbt says of all modules, `engine / Test / <task>` and a line below it; the root is named by nothing
+said() { sed -nE "s#^((\w+) / )?Test / $1\$#\2#; T; s/^\$/root/; h; n; H; g; s/\n\s*/ /p"; } # <task>
+
+send() {
+  local module line entry names stamp=$state/sent
+  mkdir -p "$state/args"
+  touch "$stamp.new"
+  nice -n 10 sbt --batch -error Test/compile "export Test/fullClasspath" "print Test/definedTestNames" </dev/null 2>/dev/null >"$state/said" || { cat "$state/said" >&2; exit 1; }
+  said definedTestNames <"$state/said" | sed -E 's/ (Vector|List)\((.*)\)$/ \2/; s/,//g' >"$state/suites"
+  : >"$state/jars"
+  while read -r module line; do
+    names=
+    IFS=: read -ra entries <<<"$line"
+    for entry in "${entries[@]}"; do
+      [[ -e $entry ]] || continue
+      if [[ -d $entry ]]; then names+="C:/prostor/tree/${entry#"$root"/};"; else names+="C:/prostor/jars/${entry##*/};"; echo "$entry" >>"$state/jars"; fi
+    done
+    echo "-cp \"$names\"" >"$state/args/$module"
+  done < <(said fullClasspath <"$state/said")
+  sort -u -o "$state/jars" "$state/jars"
+
+  $WINDOWS 'cmd /c "for %d in (tree jars args tmp cache) do @if not exist C:\prostor\%d mkdir C:\prostor\%d"'
+  if [[ -n ${JDK:-} ]]; then
+    $WINDOWS 'cmd /c "mkdir C:\prostor\jdk && tar -xf - --strip-components=1 -C C:/prostor/jdk"' <"$JDK"
+    # a session of ssh has the rights of an administrator, and the loader of Vulkan then passes over what VK_* names: Java is to run with those of a player
+    $WINDOWS 'icacls C:\prostor\jdk\bin\java.exe /setintegritylevel M' >/dev/null
+  fi
+  # the validation layer, without which suites that need it are cancelled: a DLL and its manifest side by side, of the package `vulkan-validation-layers` for win-64 of conda-forge
+  if [[ -d .tools/vulkan-layers-windows && $($WINDOWS 'cmd /c "if exist C:\prostor\layers echo yes"') != yes* ]]; then
+    tar -chf - -C .tools/vulkan-layers-windows . | $WINDOWS 'cmd /c "mkdir C:\prostor\layers && tar -xf - -C C:/prostor/layers"'
+  fi
+  {
+    git ls-files --cached --others --exclude-standard
+    find -L ./*/target examples/*/target target .tools/models \( -path '*/scala-*/*classes/*' -o -path '.tools/*' \) -type f
+  } | while read -r entry; do [[ ! -e $entry ]] || [[ -e $stamp && ! $entry -nt $stamp ]] || echo "$entry"; done >"$state/files"
+  tar -chf - -T "$state/files" | $WINDOWS 'tar -xf - -C C:/prostor/tree'
+  tar -cf - -C "$state" args | $WINDOWS 'tar -xf - -C C:/prostor'
+  # by size too: those published on this machine have no version in their names
+  $WINDOWS 'cmd /c "for %f in (C:\prostor\jars\*) do @echo %~zf %~nxf"' | tr -d '\r' >"$state/there"
+  while read -r entry; do grep -qxF "$(stat -Lc %s "$entry") ${entry##*/}" "$state/there" || echo "${entry#/}"; done <"$state/jars" >"$state/files.jars"
+  [[ ! -s $state/files.jars ]] || tar -chf - -C / --transform 's#.*/##' -T "$state/files.jars" | $WINDOWS 'tar -xf - -C C:/prostor/jars'
+  echo "sent $(wc -l <"$state/files") files and $(wc -l <"$state/files.jars") jars"
+  mv "$stamp.new" "$stamp"
+}
+
+java_there() { # <module> <folder of the sources to stand in> <options and arguments>...
+  local job=job-$$ argument
+  {
+    printf '@echo off\r\nset LOCALAPPDATA=C:\\prostor\\cache\r\nset APPDATA=C:\\prostor\\cache\\roaming\r\nset TEMP=C:\\prostor\\tmp\r\nset TMP=C:\\prostor\\tmp\r\nset XDG_CACHE_HOME=C:\\prostor\\cache\r\nset VK_ADD_LAYER_PATH=C:\\prostor\\layers\r\n'
+    [[ -z ${SET:-} ]] || printf 'set %s\r\n' $SET
+    printf 'cd /d C:\\prostor\\tree\\%s\r\n' "$2"
+    printf 'C:\\prostor\\jdk\\bin\\java.exe @C:\\prostor\\args\\%s @C:\\prostor\\%s.args%s\r\n' "$1" "$job" "${DESKTOP:+ >C:\\prostor\\$job.log 2>&1}"
+    [[ -z ${DESKTOP:-} ]] || printf 'echo %%ERRORLEVEL%% >C:\\prostor\\%s.end\r\n' "$job"
+  } >"$state/$job.cmd"
+  for argument in --enable-native-access=ALL-UNNAMED -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 "${@:3}"; do
+    argument=${argument//\\/\\\\}
+    printf '"%s"\n' "${argument//\"/\\\"}"
+  done >"$state/$job.args"
+  tar -cf - -C "$state" "$job.cmd" "$job.args" | $WINDOWS 'tar -xf - -C C:/prostor'
+  rm "$state/$job".*
+
+  local result=0
+  if [[ -z ${DESKTOP:-} ]]; then
+    $WINDOWS "cmd /c C:\\prostor\\$job.cmd" || result=$?
+  else
+    local text
+    text=$(iconv -t UTF-16LE <<EOF | base64 -w0
+\$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+\$who = (Get-CimInstance Win32_ComputerSystem).UserName
+\$action = New-ScheduledTaskAction -Execute conhost.exe -Argument '--headless cmd /c C:\\prostor\\$job.cmd'
+\$null = Register-ScheduledTask -TaskName prostor-$job -Action \$action -Principal (New-ScheduledTaskPrincipal -UserId \$who -LogonType Interactive)
+Start-ScheduledTask -TaskName prostor-$job
+while (!(Test-Path C:\\prostor\\$job.end)) { Start-Sleep -Milliseconds 300 }
+Unregister-ScheduledTask -TaskName prostor-$job -Confirm:\$false
+Get-Content -Encoding UTF8 C:\\prostor\\$job.log
+exit [int](Get-Content C:\\prostor\\$job.end)
+EOF
+    )
+    $WINDOWS "powershell -NoProfile -EncodedCommand $text" </dev/null || result=$?
+  fi
+  $WINDOWS "cmd /c del C:\\prostor\\$job.*" </dev/null
+  return $result
+}
+
+options_of() { mapfile -t options < <(cat "tools/$1.jvm"; [[ -z ${JVM:-} ]] || tr ' ' '\n' <<<"$JVM"); }
+
+command=${1:-}
+case $command in
+  send) mkdir -p "$state"; send ;;
+  run)
+    [[ $# -ge 3 ]] || usage
+    options_of program
+    java_there "$2" . "${options[@]}" "${@:3}"
+    ;;
+  test)
+    [[ $# -ge 2 ]] || usage
+    module=$2 result=0
+    if [[ $# -gt 2 ]]; then suites=("${@:3}"); else read -ra suites <<<"$(sed -n "s/^$module //p" "$state/suites")"; fi
+    ordinary=() counting=()
+    for suite in "${suites[@]}"; do
+      if [[ $suite == *AllocationSuite ]]; then counting+=(-s "$suite"); else ordinary+=(-s "$suite"); fi
+    done
+    runner=(org.scalatest.tools.Runner -oW -S 42)
+    folder=$(folder_of "$module")
+    # in a JVM of their own, as build.sbt runs them
+    [[ ${#ordinary[@]} == 0 ]] || java_there "$module" "${folder//\//\\}" "${runner[@]}" "${ordinary[@]}" || result=$?
+    options_of allocation-suites
+    [[ ${#counting[@]} == 0 ]] || java_there "$module" "${folder//\//\\}" "${options[@]}" "${runner[@]}" "${counting[@]}" || result=$?
+    exit $result
+    ;;
+  *) usage ;;
+esac
+exit
+}

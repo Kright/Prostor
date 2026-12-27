@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# What a change does to pictures and to times: bench/README.md.
+#   tools/bench pictures [--against <commit> | --meshlets] [--twice] [--png] [<scene>...]
+#   tools/bench times [--against <commit> | --alone | --meshlets] [--journal] [--pairs <count>] [<scene>...]
+#   tools/bench scenes
+#   tools/bench world [--budget <MB>] [--unheld] [--by-hand [--radius <m>]] [--hz <rate>] [--one-display] [--spoil] [--png] [drive] [flight] [jump]
+# DECK="ssh [options] user@host" for the Steam Deck, BENCH_CARD=<part of a name> for another card than the first,
+# BENCH_LOCK=<file> to be held while the device is used, BENCH_JOURNAL=<file from the root> for another journal of --journal than bench/journal.tsv.
+set -euo pipefail
+
+# in braces it is read as a whole: this file too may be edited while it runs
+{
+usage() { sed -n '3,8s/^# //p' "$0" >&2; exit 2; }
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/prostor/bench
+command=${1:-} against= alone= meshlets= journal= options=() scenes=()
+[[ $command == pictures || $command == times || $command == scenes || $command == world ]] || usage
+shift
+while (($#)); do
+  case $1 in
+    --against) against=${2:?--against what}; shift ;;
+    --pairs) options+=(--pairs "${2:?--pairs how many}"); shift ;;
+    --alone) alone=yes ;;
+    # with this tree itself, so no other is built
+    --meshlets) meshlets=yes alone=yes options+=(--meshlets) ;;
+    --journal) journal=${BENCH_JOURNAL:-bench/journal.tsv} ;;
+    --twice | --png | --unheld | --one-display | --spoil | --by-hand) options+=("$1") ;;
+    --budget | --radius | --hz) options+=("$1" "${2:?$1 what}"); shift ;;
+    --*) usage ;;
+    *) scenes+=("$1") ;;
+  esac
+  shift
+done
+[[ -z $meshlets || -z $against ]] || { echo "--meshlets compares scenes of one tree, there is no commit in it" >&2; exit 2; }
+
+cd "$root"
+mkdir -p "$cache/trees"
+[[ -z $journal || -d $(dirname "$journal") ]] || { echo "no folder for the journal $journal" >&2; exit 2; }
+
+# both programs of a comparison run as a program of the engine does, whatever tree they are of
+export BENCH_JVM="$(tr '\n' ' ' <tools/program.jvm)${BENCH_JVM:-}"
+
+# the name of a tree of sources: the hash of what is in it, but for texts and journals
+listed() { grep -v -e '\.md$' -e $'[\t/]journal\\.tsv$' | sha1sum | cut -c1-16; }
+id_of_commit() { git ls-tree -r "$1" | listed; }
+# with an index and objects of its own beside those of the repository, which stay as they are
+id_of_sources() (
+  own=$(mktemp -d)
+  trap 'rm -rf "$own"' EXIT
+  cp "$(git rev-parse --git-path index)" "$own/index"
+  GIT_ALTERNATE_OBJECT_DIRECTORIES=$(git rev-parse --path-format=absolute --git-path objects)
+  GIT_INDEX_FILE=$own/index GIT_OBJECT_DIRECTORY=$own/objects
+  export GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+  mkdir "$own/objects"
+  git add --all
+  tree=$(git write-tree)
+  id_of_commit "$tree"
+)
+
+# one build at a time, whoever asks: two may want the same tree, and another commit is built in the one checkout of the cache
+lock_builds() { exec 8>"$cache/build.lock"; flock 8; }
+unlock_builds() { exec 8>&-; }
+
+# jars of the bench of <sources>, by the name <id>: they stay as they are while the sources are edited
+build() { # <sources> <id>
+  local built=$cache/trees/$2 classpath entry name entries names=
+  if [[ -d $built ]]; then touch "$built"; return; fi
+  echo "building $2 of $1" >&2
+  classpath=$(cd "$1" && nice -n 10 sbt --batch -error "export bench/Runtime/fullClasspath" </dev/null 2>/dev/null 8>&-) || { echo "$classpath" >&2; return 1; }
+  rm -rf "$built.new"
+  mkdir -p "$built.new"
+  IFS=: read -ra entries <<<"$(tail -n 1 <<<"$classpath")"
+  for entry in "${entries[@]}"; do
+    [[ -e $entry ]] || continue
+    if [[ -d $entry ]]; then
+      name=$(tr / - <<<"${entry#"$1"/}").jar
+      jar --create --no-compress --file "$built.new/$name" -C "$entry" .
+    else
+      name=$(basename "$entry")
+      [[ -e $built.new/$name ]] && { echo "two jars are named $name" >&2; return 1; }
+      cp "$entry" "$built.new/$name"
+    fi
+    names+="\$jars/$name:"
+  done
+  # run where .tools/models are
+  cat >"$built.new/run" <<EOF
+#!/bin/bash
+jars=\$(cd "\$(dirname "\$0")" && pwd)
+exec "\${BENCH_JAVA:-java}" --enable-native-access=ALL-UNNAMED -Dstdout.encoding=UTF-8 --sun-misc-unsafe-memory-access=allow -XX:-UsePerfData -XX:ErrorFile="\$jars/crash-%p.log" \\
+  \$BENCH_JVM -cp "$names" me.kright.prostor.bench.bench "\$@"
+EOF
+  chmod +x "$built.new/run"
+  mv "$built.new" "$built"
+}
+
+forget_old() { ls -1dt "$cache"/trees/*/ | tail -n +13 | xargs -r rm -rf; }
+
+build_here() {
+  local id
+  lock_builds
+  for _ in 1 2 3; do
+    id=$(id_of_sources) || exit 2
+    build "$root" "$id" || exit 2
+    if [[ $(id_of_sources) == "$id" ]]; then here=$id; unlock_builds; return; fi
+    rm -rf "${cache:?}/trees/$id"
+    echo "the sources have changed while they were built" >&2
+  done
+  exit 2
+}
+
+build_commit() {
+  other=$(id_of_commit "$commit")
+  if [[ -d $cache/trees/$other ]]; then touch "$cache/trees/$other"; return; fi
+  if ! git cat-file -e "$commit:bench/src/main" 2>/dev/null; then
+    echo "${commit:0:7} has no bench: there is nothing to compare with" >&2
+    exit 2
+  fi
+  local checkout=$cache/checkout
+  lock_builds
+  [[ -d $checkout ]] || git clone --quiet --shared --no-checkout "$(git rev-parse --path-format=absolute --git-common-dir)" "$checkout"
+  git -C "$checkout" checkout --quiet --force --detach "$commit"
+  build "$checkout" "$other" || { echo "${commit:0:7} cannot be built" >&2; exit 2; }
+  unlock_builds
+}
+
+if [[ -n ${DECK:-} ]]; then
+  host=${DECK##* } ssh=${DECK% *} out=$root/target/bench/deck
+  options+=(--one-display)
+  bring() { tools/deck bring "$cache/trees/$1" "bench/$2" >&2; } # <id> <here or other>
+  bring_models() {
+    $DECK "mkdir -p prostor/bench/.tools prostor/bench/out"
+    rsync -a --copy-links --delete -e "$ssh" "$root/.tools/models/" "$host:prostor/bench/.tools/models/"
+    $DECK 'echo "Deck before the run: GPU $(cat /sys/class/drm/card*/device/gpu_busy_percent)%, load $(cut -d" " -f1 /proc/loadavg), $(pgrep -cx java) java"' >&2
+  }
+  run() { # <here or other> <arguments>
+    $DECK "cd prostor/bench && XDG_CACHE_HOME=\$HOME/prostor/cache BENCH_JAVA=\$HOME/prostor/jre/bin/java \
+      BENCH_JVM=\"$BENCH_JVM -Djava.io.tmpdir=\$HOME/prostor/tmp\" $1/run $(printf '%q ' "${@:2}")"
+  }
+  there=$($DECK pwd)/prostor
+  remote=$there/bench store=$there/cache/prostor/bench/pictures
+  to=$remote/out where_here=$remote/here/run where_other=$remote/other/run
+  fetch() { mkdir -p "$out"; rsync -a --delete -e "$ssh" "$host:prostor/bench/out/" "$out/"; }
+else
+  out=$root/target/bench
+  bring() { :; }
+  bring_models() { :; }
+  fetch() { :; }
+  run() { "$cache/trees/$([[ $1 == here ]] && echo "$here" || echo "$other")/run" "${@:2}"; }
+  store=$cache/pictures to=$out
+fi
+
+build_here
+if [[ $command == scenes ]]; then "$cache/trees/$here/run" scenes; exit; fi
+if [[ $command == world ]]; then
+  [[ -z ${DECK:-} ]] || { echo "the world is for the card of this machine" >&2; exit 2; }
+  mkdir -p "$cache/world"
+  forget_old
+  # made without the lock of the device, for it takes minutes the first time
+  "$cache/trees/$here/run" world-files --folder "$cache/world" || exit 2
+  if [[ -n ${BENCH_LOCK:-} ]]; then exec 9>"$BENCH_LOCK"; flock 9; fi
+  [[ -z ${BENCH_CARD:-} ]] || options+=(--card "$BENCH_CARD")
+  result=0
+  "$cache/trees/$here/run" world --folder "$cache/world" --to "$out" "${options[@]}" "${scenes[@]}" || result=$?
+  if ((result > 1)); then result=2; fi
+  exit "$result"
+fi
+
+if [[ -z $alone ]]; then
+  commit=$(git rev-parse --verify --quiet "${against:-HEAD}^{commit}") || { echo "no commit $against" >&2; exit 2; }
+  build_commit
+fi
+forget_old
+
+bring "$here" here
+[[ -n $alone ]] || bring "$other" other
+bring_models
+if [[ -n ${BENCH_LOCK:-} ]]; then exec 9>"$BENCH_LOCK"; flock 9; fi
+
+[[ -z ${BENCH_CARD:-} ]] || options+=(--card "$BENCH_CARD")
+result=0
+case $command in
+  pictures)
+    asked=(--store "$store" --to "$to" "${options[@]}" "${scenes[@]}")
+    run here pictures --tree "$here" --against "${other:-}" "${asked[@]}" || result=$?
+    if [[ $result == 3 ]]; then
+      echo "${commit:0:7} draws what it has not drawn yet"
+      run other keep --tree "$other" "${asked[@]}" || echo "it could not draw all"
+      result=0
+      run here pictures --tree "$here" --against "$other" --settled "${asked[@]}" || result=$?
+    fi
+    ;;
+  times)
+    parent=$(git rev-parse --short HEAD)$([[ -z $(git status --porcelain) ]] || echo +)
+    if [[ -z ${DECK:-} ]]; then where_here=$cache/trees/$here/run where_other=$cache/trees/${other:-}/run; fi
+    [[ -z $meshlets ]] || options+=(--other "$where_here")
+    [[ -n $alone ]] || options+=(--other "$where_other")
+    run here times --here "$where_here" --commit "$parent" --to "$to" "${options[@]}" "${scenes[@]}" || result=$?
+    ;;
+esac
+# a JVM that has crashed says nothing of the change
+if ((result > 1)); then result=2; fi
+fetch
+if [[ -n $journal && $result != 2 ]]; then
+  [[ -s $journal ]] || head -n 1 "$out/journal.tsv" >"$journal"
+  tail -n +2 "$out/journal.tsv" >>"$journal"
+fi
+exit "$result"
+}

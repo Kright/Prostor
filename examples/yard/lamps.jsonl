@@ -1,0 +1,12 @@
+{"layout":1}
+{"sky":{"latitude":0.8,"day":172,"hour":22.5}}
+{"thing":"ball","ball":[1.2,1.2,1.2],"material":{"color":[0.6,0.6,0.6],"roughness":0.3},"at":[-3.4,0,1.2]}
+{"thing":"bench","box":[1.8,0.45,0.5],"material":{"color":[0.35,0.18,0.08],"roughness":0.6},"at":[0,0,0.6]}
+{"thing":"lamp-blue","lamp":{"candela":900,"color":[0.05,0.2,1],"inner":0.34,"outer":0.36},"at":[-5,3,-1],"yaw":-0.7,"pitch":-0.9}
+{"thing":"lamp-candle","lamp":{"candela":3,"kelvin":1900},"at":[0.5,0.7,0.6]}
+{"thing":"lamp-door","lamp":{"candela":300,"kelvin":3000,"inner":0.5236,"outer":0.7854},"at":[0,3,0],"pitch":-1.5708}
+{"thing":"lamp-short","lamp":{"candela":60,"kelvin":5000,"reach":2.5},"at":[4.5,1.4,2.2]}
+{"thing":"lamp-soft","lamp":{"candela":200,"kelvin":2700,"outer":0.9},"at":[3.2,2.6,2.3],"yaw":3.14159,"pitch":-1}
+{"thing":"slab","box":[40,0.2,40],"material":{"color":[0.4,0.4,0.4],"roughness":0.9},"at":[0,-0.2,0]}
+{"thing":"start","at":[-0.5,2.6,-8],"pitch":-0.17,"own":{"kind":"start"}}
+{"thing":"wall","box":[14,3,0.2],"material":{"color":[0.55,0.5,0.42],"roughness":0.9},"grid":true,"at":[0,0,3.4]}

@@ -1,0 +1,55 @@
+# What can be tested without a card. The run of all, with pictures, is made on a computer that has one: AGENTS.md, Checks.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# with pipefail
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: sbt
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+
+      # The loader and the layer, no driver: tests that draw are cancelled, as they are wherever there is no device. Not on llvmpipe: what they say of messages of validation holds
+      # for a layer newer than that of the runner.
+      - name: Loader of Vulkan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends libvulkan1 vulkan-validationlayers
+      - name: Compile
+        run: sbt --batch Test/compile
+      # without `engine` and the examples, which do little without a card
+      - name: Documents, and the modules without a card
+        env:
+          VK_DRIVER_FILES: /none
+        run: |
+          modules=(natives vulkan glfw glsl imgui inspector model gltf scenefile importer view tone text monitors sky stars smoke scene light raytracing tracks loading remote)
+          timeout -k 30 1200 sbt --batch "set root / Test / test / aggregate := false" "all root/test ${modules[*]/%//test}" | tee "$RUNNER_TEMP/tests.txt"
+      - name: What was not tested
+        if: always()
+        run: |
+          awk '/Tests: succeeded/ { gsub(/,/, ""); passed += $4; failed += $6; cancelled += $8 }
+            END { printf "%d passed, %d failed, **%d cancelled: there is no card here, and cancelled is not tested**\n", passed, failed, cancelled }' "$RUNNER_TEMP/tests.txt" >>"$GITHUB_STEP_SUMMARY"

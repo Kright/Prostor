@@ -1,0 +1,21 @@
+{"layout":1}
+{"sky":{"latitude":0.97,"day":172,"hour":21.7}}
+{"model":"autumn tree","file":"../../.tools/models/island_tree_01/island_tree_01.gltf","materials":{"island_tree_01_leaves":{"color":[1,0.35,0.08]}}}
+{"model":"lantern","file":"../../.tools/models/Lantern/Lantern.glb","lamps":[{"node":"LanternPole_Lantern","candela":600,"kelvin":2700}]}
+{"model":"tree","file":"../../.tools/models/island_tree_01/island_tree_01.gltf"}
+{"thing":"bench-by-the-path","box":[1.8,0.45,0.4],"material":{"color":[0.35,0.18,0.08],"roughness":0.6},"at":[2.4,0,2],"yaw":1.5708}
+{"thing":"bench-by-the-wall","box":[1.8,0.45,0.4],"material":{"color":[0.35,0.18,0.08],"roughness":0.6},"at":[5,0,8.4]}
+{"thing":"block-long","box":[1,1,1],"material":{"color":[0.45,0.43,0.4],"roughness":0.9},"at":[-4.2,0,5.5],"yaw":0.4}
+{"thing":"block-tilted","box":[0.7,0.7,0.7],"material":{"color":[0.45,0.43,0.4],"roughness":0.9},"at":[-3.1,0.2,4.9],"yaw":0.9,"pitch":0.4}
+{"thing":"block-top","box":[0.6,0.6,0.6],"material":{"color":[0.45,0.43,0.4],"roughness":0.9},"at":[-4.2,1,5.5],"yaw":0.7}
+{"thing":"lantern-far","model":"lantern","at":[2.4,0,13],"scale":0.17,"group":"lights"}
+{"thing":"lantern-near","model":"lantern","at":[2.4,0,-1],"scale":0.17,"group":"lights"}
+{"thing":"lantern-right","model":"lantern","at":[-2.4,0,6],"yaw":3.14159,"scale":0.17,"group":"lights"}
+{"thing":"lawn","box":[60,0.2,60],"material":{"color":[0.07,0.13,0.03],"roughness":1},"at":[0,-0.2,0]}
+{"thing":"path","box":[3,0.2,40],"material":{"color":[0.4,0.37,0.32],"roughness":0.9},"at":[0,-0.17,4]}
+{"thing":"start","at":[0.6,1.7,-6],"yaw":0.05,"own":{"kind":"start"}}
+{"thing":"tree-corner","model":"tree","at":[-8,0,8],"yaw":2,"scale":1.4}
+{"thing":"tree-left","model":"tree","at":[5.5,0,4.5],"yaw":4,"scale":1.2}
+{"thing":"tree-right","model":"autumn tree","at":[-5.5,0,2],"yaw":0.6}
+{"thing":"wall-left","box":[12,2.4,0.3],"material":{"color":[0.5,0.34,0.26],"roughness":0.9},"at":[8,0,10]}
+{"thing":"wall-right","box":[12,2.4,0.3],"material":{"color":[0.5,0.34,0.26],"roughness":0.9},"at":[-8,0,10]}

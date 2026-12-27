@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Makes anew what git holds in ktx/linux and ktx/windows: libktx without the ETC decoder of Ericsson, whose licence is not open, and the licences of all that is in it.
+# Only a new libktx or another way to build it asks for this. It needs docker and git and takes two minutes. Why it is so: natives/DESIGN.md.
+# Other bytes than before are another library: test it, give KtxNatives.build a new number and KtxNativesSuite the sums that are printed here.
+set -euo pipefail
+
+# in braces it is read as a whole: this file too may be edited while it runs
+{
+tag=v5.0.0-rc2
+# that of META-INF/linux/x64/org/lwjgl/ktx/libktx.so.git in the natives of lwjgl-ktx: its Java classes are made for this one
+commit=16059fa93d834242a0aaed9bb54952d76b143fac
+# LWJGL builds in it too: its glibc is old
+almalinux=almalinux:8@sha256:4a87d2615a770506e204c27d6248ac97f4df67f4e41e2e9c47c81f0ed0be98cb
+debian=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$root/target/ktx-natives
+source=$work/source
+
+fetch() {
+  rm -rf "$source"
+  git init -q "$source"
+  cd "$source"
+  git remote add origin https://github.com/KhronosGroup/KTX-Software.git
+  git config remote.origin.promisor true
+  git config remote.origin.partialclonefilter blob:none
+  # What is not compiled is not fetched, 440 MB of 490. Nor is the decoder: with it asked for by mistake there is no library at all.
+  git sparse-checkout set --no-cone '/*' '!/external/etcdec' '!/tests/*' '/tests/CMakeLists.txt' '!/external/astc-encoder/Test' '!/external/astc-encoder/Docs' \
+    '!/external/basis_universal/bin' '!/external/basis_universal/python' '!/external/basis_universal/shader_deblocking' '!/external/basis_universal/test_files' '!/external/basis_universal/webgl'
+  git fetch -q --depth 1 --filter=blob:none origin tag $tag
+  GIT_LFS_SKIP_SMUDGE=1 git -c advice.detachedHead=false checkout -q $tag
+  [[ $(git rev-parse HEAD) == "$commit" ]] || { echo "ktx-natives: $tag is another commit than $commit" >&2; exit 1; }
+}
+
+# These three run in a container, which sees the source read-only and gives /out back as a tar: nothing of it, and no file of root, stays here.
+
+compile() { # <option of CMake>...
+  cp -r /source /work
+  # the options of LWJGL, and the last one
+  cmake -S /work -B /build -DCMAKE_BUILD_TYPE=Release -DKTX_GIT_VERSION_FULL=$tag -DKTX_FEATURE_TESTS=OFF -DKTX_FEATURE_TOOLS=OFF -DBASISU_SUPPORT_OPENCL=OFF -DASTCENC_ISA_SSE41=ON \
+    "$@" -DLIBKTX_FEATURE_ETC_UNPACK=OFF
+  cmake --build /build --target ktx -j "$(nproc)"
+  mkdir -p /out/texts
+  # by the dependencies that the compiler has written, headers too: what the list of licences has to cover
+  find /build -name '*.d' -exec cat {} + | grep -o '/work/[^ \\:]*' | xargs realpath -q --relative-to=/work | sort -u >/out/texts/sources.txt
+}
+
+linux() {
+  dnf -q -y install epel-release
+  dnf -q -y install gcc-toolset-14-gcc-c++ make cmake
+  . /opt/rh/gcc-toolset-14/enable
+  # as LWJGL has them: calls that are fortified ask for a newer glibc
+  export CFLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -march=x86-64-v2" CXXFLAGS="-march=x86-64-v2"
+  compile
+  strip -o /out/libktx.so /build/Release/libktx.so
+  cp /usr/share/licenses/libgcc/{COPYING3,COPYING.RUNTIME} /out/texts/
+  { grep PRETTY_NAME /etc/os-release; rpm -q gcc-toolset-14-{gcc-c++,binutils,libstdc++-devel} glibc cmake; } >/out/texts/compilers.txt
+}
+
+windows() {
+  apt-get -qq update
+  DEBIAN_FRONTEND=noninteractive apt-get -qq install --no-install-recommends g++-mingw-w64-ucrt64 cmake make >/dev/null
+  export CFLAGS=-march=x86-64-v2 CXXFLAGS=-march=x86-64-v2
+  local tools=x86_64-w64-mingw32ucrt
+  compile -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$tools-gcc -DCMAKE_CXX_COMPILER=$tools-g++ -DCMAKE_RC_COMPILER=$tools-windres \
+    -DCMAKE_SHARED_LINKER_FLAGS="-static -s -Wl,--no-insert-timestamp"
+  cp /build/Release/libktx.dll /out/ktx.dll
+  cp /usr/share/doc/mingw-w64-ucrt64-dev/copyright /out/texts/mingw-w64.txt
+  cp /usr/share/doc/gcc-mingw-w64-base/copyright /out/texts/gcc.txt
+  { grep PRETTY_NAME /etc/os-release; dpkg-query -W g++-mingw-w64-ucrt64 binutils-mingw-w64-ucrt64 mingw-w64-ucrt64-dev cmake; } >/out/texts/compilers.txt
+}
+
+build() { # <system> <image> <name of the library>
+  local out=$work/$1 log=$work/$1.log
+  rm -rf "$out"
+  mkdir -p "$out/build" "$out/jar/$1/x64/org/lwjgl/ktx" "$out/jar/META-INF/licenses/prostor-ktx-natives-$1"
+  docker run --rm --cpu-shares 256 -v "$source:/source:ro" "$2" bash -c "set -euo pipefail; exec 3>&1 >&2; tag=$tag; $(declare -f compile "$1"); $1; tar -c -C /out . >&3" 2>"$log" | tar -x -C "$out/build" ||
+    { tail -n 30 "$log"; echo "ktx-natives: no library for $1, see $log"; return 1; } >&2
+
+  local texts=$out/jar/META-INF/licenses/prostor-ktx-natives-$1 basis=$source/external/basis_universal
+  install -m 644 "$out/build/$3" "$out/jar/$1/x64/org/lwjgl/ktx/$3"
+  cp "$out"/build/texts/* "$source"/LICENSES/{Apache-2.0,BSD-1-Clause,MIT}.txt "$texts/"
+  cp "$basis/NOTICE" "$texts/basis_universal-NOTICE.txt"
+  cp "$basis/zstd/LICENSE" "$texts/zstd.txt"
+  # those that only stand in the code
+  sed -n '/^Copyright (c) 2014/,/^\/\/ End of OpenEXR license/p' "$basis/encoder/3rdparty/tinyexr.h" >"$texts/tinyexr.txt"
+  sed -n '/^MIT License/,/^SOFTWARE\./p' "$basis/encoder/3rdparty/tinydds.h" >"$texts/tinydds.txt"
+  sed -n '/^ \* divsufsort.c for/,/^ \*\//p' "$basis/zstd/zstd.c" >"$texts/divsufsort.txt"
+  local text
+  for text in "$texts"/*; do [[ -s $text ]] || { echo "ktx-natives: $text is empty" >&2; return 1; }; done
+  sha256sum "$out/jar/$1/x64/org/lwjgl/ktx/$3"
+}
+
+mkdir -p "$work"
+(fetch)
+build linux $almalinux libktx.so & linux=$!
+build windows $debian ktx.dll & windows=$!
+wait $linux
+wait $windows
+# both or none
+for system in linux windows; do
+  resources=$root/ktx/$system/src/main/resources
+  rm -rf "$resources"
+  mkdir -p "$resources"
+  cp -r "$work/$system/jar/." "$resources/"
+done
+exit
+}

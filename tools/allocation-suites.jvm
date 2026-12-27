@@ -1,0 +1,4 @@
+-Djdk.util.jar.enableMultiRelease=false
+-Xbatch
+-XX:CompileThresholdScaling=0.1
+-XX:+UseG1GC

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Films of the smoke of `drift`, without a window, by ffmpeg into target/films:
+#   tools/films
+set -euo pipefail
+cd "$(dirname "$0")/.."
+films=target/films
+frames=$films/frames
+rm -rf "$films"
+mkdir -p "$frames"
+
+# 20 s, 60 frames a second; the words are those of the example
+runs=()
+for name in noon-aside day-aside dusk-aside day-behind dusk-behind day-seat dusk-seat day-aside-billows; do
+  words=${name//-/ }
+  words=${words/noon/13}
+  words=${words/day/17}
+  words=${words/dusk/20.5}
+  runs+=("drift/run $words --headless 1200 --png $PWD/$frames/$name")
+done
+sbt --batch "${runs[@]}" </dev/null
+
+encode() { ffmpeg -loglevel error -y "$@" -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart; }
+
+for name in noon-aside day-aside dusk-aside day-behind dusk-behind day-seat dusk-seat; do
+  encode -framerate 60 -i "$frames/$name/frame-%04d.png" "$films/$name.mp4"
+done
+encode -framerate 60 -i "$frames/day-aside/frame-%04d.png" -framerate 60 -i "$frames/day-aside-billows/frame-%04d.png" -filter_complex hstack "$films/soft-and-billows.mp4"
+rm -rf "$frames"
+ls -l "$films"

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Fetches the test models of tools/models.txt into .tools/models, which git ignores; a file that is there and whole is not fetched again.
+#   tools/models [a part of the path, "coast_rocks_02"]
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+target=$root/.tools/models
+mkdir -p "$target"
+fresh=$(mktemp -d "$target/.fresh-XXXXXX")
+trap 'rm -rf "$fresh"' EXIT
+export target fresh
+
+fetch() {
+  local sha=$1 path=$3 url=$4 file
+  if echo "$sha  $target/$path" | sha256sum --check --status 2>/dev/null; then return; fi
+  file=$(mktemp "$fresh/XXXXXX")
+  curl -fsS --proto =https --retry 3 --max-time 600 --max-filesize 200M -A fetch-models -o "$file" "$url"
+  echo "$sha  $file" | sha256sum --check --status || { echo "$path: the SHA-256 of $url is another one, nothing is kept" >&2; return 1; }
+  mkdir -p "$(dirname "$target/$path")"
+  mv "$file" "$target/$path"
+  echo "$path"
+}
+export -f fetch
+
+grep -v '^#' "$root/tools/models.txt" | awk -v part="${1:-}" 'index($3, part)' |
+  xargs -P 8 -L 1 bash -c 'set -euo pipefail; fetch "$@"' fetch

@@ -1,0 +1,15 @@
+It is drawn by the engine Prostor, and these tools ask it what it draws and why. Metres, radians, seconds, cd/m²; y is up. Nothing here runs code; of the tools that every program has only `settings` changes anything.
+
+The picture is wrong. Look, then ask what decides it, then change that: the program's code, or its scene if a tool changes it:
+1. `picture` with nothing told is what the window shows. `pick` at a pixel of it names the things there, `pixel` tells their light and distance.
+2. A thing is missing: `explain` with its path first, it says which of a dozen reasons it is. No path: `nodes`, with `containing`. Not in `nodes` at all: the program has not added it, or its model could not be read, which the program's own output says.
+3. `explain` says it is seen and the picture has it not: it is as dark as what is behind it (`pixel` there, `picture` with `stops`), or something lies over it (`pick`).
+4. All black or all white: `pixel`. Light that is there is a matter of the exposure; 0 is no light, no lamp or no sun.
+5. Magenta, or a glare that spreads: a number that is infinite or none, of a shader of the program: `image` tells where, `frame` which pass wrote it. A magenta box stands for a model that is still read or cannot be.
+6. Wrong light on a surface: `picture` with view Normals. No shadow: the last line of each part in `explain`; coarse shadows: view SunMaps, `light.…` of `settings`. A lamp that lights nothing: `explain` of the node it hangs on tells its candela; view Lamps counts lamps, however weak.
+7. Two surfaces flicker: view Layers. Things that change their form as they come near: view Versions.
+8. The place is wrong: `nodes` tells where a thing is in the world; `picture` with `node` looks at it wherever it is.
+
+The frame is slow: `frame` first, twice. The larger of GPU and CPU bounds the frames. Passes of light: view Overdraw, then Lamps. Passes of depth: view Triangles, `counts`. A pass of the program's own has its own row. What no row of the CPU has is the program's loop.
+
+What you ask is answered between two frames; while the program loads or stands still you are told so. `x` and `y` are always pixels of the window. A picture asked after a change shows that change.

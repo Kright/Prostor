@@ -1,0 +1,51 @@
+// gives: void main()
+// takes: cones, eye_field, glare_seen, picture_light, table
+#extension GL_EXT_samplerless_texture_functions : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Push { MeterPush push; };
+
+// What may be white in some light is near the line of all lights, LightColor; black has no colour.
+void countColor(vec3 stored, float weight) {
+  if (dot(stored, luminance) < 4e-6) return;
+  vec3 seen = max(toCones * stored, 1e-9);
+  vec2 color = log2(seen.rb / seen.g);
+  float off = (color.x - longsOfShorts * color.y) / 0.1;
+  float ofLight = weight * exp(-off * off);
+  vec2 place = clamp(color / colorsCounted + 0.5, 0.0, 1.0);
+  atomicAdd(push.counts.at[push.bins], uint(ofLight + 0.5));
+  atomicAdd(push.counts.at[push.bins + 1], uint(ofLight * place.x + 0.5));
+  atomicAdd(push.counts.at[push.bins + 2], uint(ofLight * place.y + 0.5));
+}
+
+// a sample is the mean of four pixels in the middle of a square of push.stride
+void main() {
+  EyeScreen screen = push.screens.at[push.index];
+  GlareData glare = push.glare.at[0];
+  ivec2 inside = ivec2(gl_GlobalInvocationID.xy) * push.stride + push.stride / 2;
+  if (inside.x >= screen.width || inside.y >= screen.height) return;
+
+  ivec2 pixel = ivec2(screen.x, screen.y) + inside;
+  vec3 stored = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    ivec2 at = max(pixel - ivec2(i & 1, i >> 1), ivec2(screen.x, screen.y));
+    stored += 0.25 * leftOf(glare, screen, texelFetch(arrays[push.picture], ivec3(at, screen.layer), 0).rgb);
+  }
+  if (isBroken(stored)) return;
+
+  vec3 ray = rayOf(screen, vec2(pixel));
+  if (glare.texel > 0.0) stored += haloAt(glare, ray, screen.layer);
+  float far = dot(ray, ray);
+  float cosine = ray.z / sqrt(far);
+  float aside = acos(clamp(cosine, -1.0, 1.0)) / push.width;
+  float weight = push.whole * length(cross(screen.rayX, screen.rayY)) / (far * sqrt(far)) * exp(-0.5 * aside * aside);
+
+  if (push.depth != push.picture && texelFetch(arrays[push.depth], ivec3(pixel, screen.layer), 0).r > 0.0) countColor(stored, weight);
+
+  // between two bins, so nothing steps when the light changes a little
+  float place = clamp((log2(max(dot(stored, luminance) / push.scale, 1e-30)) - push.first) * push.perStop, 0.0, float(push.bins - 1));
+  int bin = min(int(place), push.bins - 2);
+  uint ofNext = uint(weight * (place - float(bin)) + 0.5);
+  uint ofAll = uint(weight + 0.5);
+  atomicAdd(push.counts.at[bin], ofAll - min(ofNext, ofAll));
+  atomicAdd(push.counts.at[bin + 1], ofNext);
+}

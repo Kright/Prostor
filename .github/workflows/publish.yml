@@ -1,0 +1,93 @@
+# To Maven Central, by hand alone: the tab Actions, "Publish", "Run workflow", on `master`.
+#   snapshot   a version that ends with -SNAPSHOT: to the repository of snapshots, at once
+#   release    any other: to the Central Portal, where it is validated and waits
+# The last button, Publish, is pressed by a person at https://central.sonatype.com/publishing/deployments. After it nothing can be taken back; before it the deployment may be dropped.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What goes out
+        type: choice
+        options: [snapshot, release]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+# with pipefail
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    # who has no right to run it here has a copy of the repository without its secrets
+    if: github.repository == 'Kright/Prostor' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    # its secrets are given to `master` alone, if its settings say so
+    environment: maven-central
+    env:
+      WHAT: ${{ inputs.what }}
+    steps:
+      # no caches in this workflow: what goes out is made of this commit and of what is downloaded now
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+
+      - name: Does the version fit
+        run: |
+          version=$(sed -n 's/^ThisBuild \/ version := "\(.*\)"$/\1/p' build.sbt)
+          refuse() { echo "::error::$1"; exit 1; }
+          case $WHAT in
+            snapshot) [[ $version == *-SNAPSHOT ]] || refuse "'$version' is no snapshot: build.sbt" ;;
+            release) [[ -n $version && $version != *-SNAPSHOT ]] || refuse "'$version' is no release: build.sbt" ;;
+            *) refuse "what is '$WHAT'?" ;;
+          esac
+
+      - name: Build
+        run: sbt --batch publishLocal
+
+      # the key is in no other step, and gone after this one
+      - name: Sign, and look through what goes out
+        if: inputs.what == 'release'
+        env:
+          PGP_SECRET: ${{ secrets.PGP_SECRET }}
+          PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+        run: |
+          [[ -n $PGP_SECRET ]] || { echo "::error::the secret PGP_SECRET is empty"; exit 1; }
+          export GNUPGHOME=$RUNNER_TEMP/gnupg
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --import <<<"$PGP_SECRET"
+          unset PGP_SECRET
+          sbt --batch publishSigned
+          # sums of signatures: a third of all files, not asked for by Central, which counts files a month
+          find target/sona-staging -type f \( -name '*.asc.md5' -o -name '*.asc.sha1' \) -delete
+          tools/check-release target/sona-staging | tee "$RUNNER_TEMP/sizes.txt"
+          { echo '```'; cat "$RUNNER_TEMP/sizes.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Send
+        env:
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+        run: |
+          [[ -n $SONATYPE_USERNAME && -n $SONATYPE_PASSWORD ]] || { echo "::error::a secret SONATYPE_… is empty"; exit 1; }
+          case $WHAT in
+            snapshot) sbt --batch publish ;;
+            # `sonaUpload` ends when the Portal has validated, `sonaRelease` would publish too
+            release)
+              sbt --batch sonaUpload
+              echo "**Validated, not published.** Look at it and press Publish or Drop: https://central.sonatype.com/publishing/deployments" >>"$GITHUB_STEP_SUMMARY"
+              ;;
+          esac

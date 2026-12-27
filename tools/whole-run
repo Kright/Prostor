@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# The run of a merge: all suites and all pictures of a commit, in lanes side by side. AGENTS.md, Checks.
+#   tools/whole-run [<commit>] [--software] [--against <commit>]
+# The commit is HEAD if none is given, and its pictures are compared with those of origin/master. --software asks llvmpipe too.
+# It ends with 0: all has run and passed, and no picture is another; 1: something failed or has not run; 2: it could not begin;
+# 3: all passed, but there are pictures to look at before a push.
+# Each lane has a checkout, an sbt and a display of its own. The checkouts, 0.5 GB and more with time, and the logs lie in ~/.cache/prostor/whole-run and are used again.
+set -euo pipefail
+
+# in braces it is read as a whole: this file too may be edited while it runs
+{
+# Suites of windows, one module after another: two on one display disturb each other. A module that is named nowhere here goes into the queue.
+windows=(glfw imgui monitors editor)
+# long enough for a lane of its own
+long=(engine)
+# and a lane for the modules in examples/ that are not named above
+# how many JVMs with tests a lane may run at once, 4 if it says nothing
+declare -A jvms=([queue]=7 [engine]=5)
+lanes=(queue "${long[@]}" examples windows pictures)
+
+refuse() { echo "whole-run: $*" >&2; exit 2; }
+commit_of() { git -C "$root" rev-parse --verify --quiet "$1^{commit}" || refuse "no commit $1"; }
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+home=${XDG_CACHE_HOME:-$HOME/.cache}/prostor/whole-run
+asked= against= limit=3000
+while (($#)); do
+  case $1 in
+    --software) export PROSTOR_SOFTWARE=1 limit=9000 ;;
+    --against) against=${2:?--against what}; shift ;;
+    -*) sed -n '3,6s/^# //p' "$0" >&2; exit 2 ;;
+    *) [[ -z $asked ]] || refuse "one commit at a time"; asked=$1 ;;
+  esac
+  shift
+done
+commit=$(commit_of "${asked:-HEAD}")
+other=$(commit_of "${against:-origin/master}")
+[[ -n $against || $commit != "$other" ]] || refuse "the commit is origin/master itself, its pictures would be compared with themselves: --against what?"
+
+mkdir -p "$home/logs"
+# what is left of a run that was killed holds it too
+exec 9>"$home/lock"
+flock --nonblock 9 || refuse "another one is running in $home"
+
+for lane in "${lanes[@]}"; do
+  checkout=$home/$lane
+  if [[ -e $checkout/.git ]]; then
+    ! git -C "$checkout" symbolic-ref --quiet HEAD >/dev/null || refuse "$checkout is on a branch: somebody works there"
+    [[ -z $(git -C "$checkout" status --porcelain) ]] || refuse "$checkout has changes: look at them and take them away"
+    git -C "$checkout" checkout --quiet --detach "$commit"
+  else
+    git -C "$root" worktree add --quiet --force --detach "$checkout" "$commit"
+  fi
+  mkdir -p "$checkout/.tools"
+  for tool in "$root"/.tools/*; do ln -sfn "$(readlink -f "$tool")" "$checkout/.tools/"; done
+  rm -rf "$checkout"/{,*/,examples/*/}target/test-reports "$checkout/target/bench"
+done
+
+# modules by the build, and each folder with tests has to be of one of them
+declare -A module_in folder_of modules_of
+while read -r module folder; do module_in[$folder]=$module folder_of[$module]=$folder; done < <(
+  sed -nE 's/^lazy val (\w+) = project$/\1 \1/p; s/^lazy val (\w+) = \(project in file\("(.+)"\)\)$/\1 \2/p' "$home/queue/build.sbt")
+for module in "${windows[@]}" "${long[@]}"; do [[ -n ${folder_of[$module]:-} ]] || refuse "build.sbt has no $module, which has a lane here"; done
+modules_of[windows]=${windows[*]}
+for module in "${long[@]}"; do modules_of[$module]=$module; done
+for folder in $(git -C "$home/queue" ls-files -- 'src/test/*' '*/src/test/*' | sed -E 's#/?src/test/.*##; s#^$#.#' | sort -u); do
+  module=${module_in[$folder]:-}
+  [[ -n $module ]] || refuse "$folder has tests, and no module of build.sbt is there"
+  [[ " ${windows[*]} ${long[*]} " != *" $module "* ]] || continue
+  if [[ $folder == examples/* ]]; then modules_of[examples]+="$module "; else modules_of[queue]+="$module "; fi
+done
+
+suites() { # <JVMs at once> <modules of one sbt>...
+  local together result=0
+  for together in "${@:2}"; do
+    tools/hidden-display sbt --batch \
+      "set Seq(Global / concurrentRestrictions := Seq(Tags.limit(Tags.CPU, 8), Tags.limit(Tags.ForkedTestGroup, $1)), root / Test / test / aggregate := false)" \
+      "all $(printf '%s/Test/test ' $together)" </dev/null || result=1
+  done
+  return $result
+}
+export -f suites
+
+declare -A lane_of ended took
+# each lane is a session of its own, so all that it has started can be stopped, and nothing else
+stop() {
+  local pid
+  ((${#lane_of[@]})) || return 0
+  for pid in "${!lane_of[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
+  for _ in {1..50}; do
+    for pid in "${!lane_of[@]}"; do kill -0 -- "-$pid" 2>/dev/null || unset "lane_of[$pid]"; done
+    ((${#lane_of[@]})) || return 0
+    sleep 0.2
+  done
+  for pid in "${!lane_of[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || true; done
+}
+trap stop EXIT
+trap 'stop; echo "whole-run: stopped, with all it has started" >&2; exit 1' INT TERM HUP
+
+clock() { printf '%d:%02d' $(($1 / 60)) $(($1 % 60)); }
+echo "$(git -C "$root" log -1 --format='%h %s' "$commit"), pictures against ${other:0:8}; logs are in $home/logs"
+[[ -n $asked || -z $(git -C "$root" status --porcelain) ]] || echo "what is not committed in $root is not run"
+
+SECONDS=0
+for lane in "${lanes[@]}"; do
+  case $lane in
+    pictures) run=(tools/hidden-display tools/bench pictures --against "$other") ;;
+    windows) run=(bash -c 'suites "$@"' suites "${jvms[$lane]:-4}" ${modules_of[$lane]}) ;;
+    *) run=(bash -c 'suites "$@"' suites "${jvms[$lane]:-4}" "${modules_of[$lane]}") ;;
+  esac
+  (cd "$home/$lane" && exec setsid nice -n 10 timeout -k 10 "$limit" "${run[@]}") >"$home/logs/$lane.log" 2>&1 &
+  lane_of[$!]=$lane
+done
+while ((${#lane_of[@]})); do
+  code=0
+  wait -n -p pid "${!lane_of[@]}" || code=$?
+  lane=${lane_of[$pid]}
+  ended[$lane]=$code took[$lane]=$(clock $SECONDS)
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  unset "lane_of[$pid]"
+  echo "${took[$lane]} $lane has ended"
+done
+
+# failed tests of a module by its reports, each with the first line of why
+failures_of() { # <module> <checkout>
+  local reports=("$2/${folder_of[$1]}"/target/test-reports/*.xml)
+  [[ -e ${reports[0]} ]] || return 0
+  sed -nE '/<testcase /{ s/.* classname="(me\.kright\.prostor\.)?([^"]*)" name="([^"]*)".*/  \2: \3/; s/\(It is not a test it is a .*/THE SUITE HAS NOT BEGUN/; h; }
+    /<(failure|error) message="/{ s/.*<(failure|error) message="(org\.scalatest\.exceptions\.TestFailedException: )?([^"]*).*/      \3/; H; x
+      s/&quot;/"/g; s/&apos;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g; p; }' "${reports[@]}"
+}
+# what tools/bench has told of scenes of this kind
+told() { [[ ! -e $1 ]] || awk -v kind=": $2" '/^[^ ]/ { isIn = index($0, kind) } isIn { print "  " $0 }' "$1"; }
+
+list=$home/pictures/target/bench/pictures.txt faults=
+fault() { faults+="$*"$'\n'; }
+printf '\n%-9s %6s %8s %7s %7s %10s\n' lane time modules passed failed cancelled
+for lane in "${lanes[@]}"; do
+  log=$home/logs/$lane.log code=${ended[$lane]} before=$faults
+  [[ $code != 124 && $code != 137 ]] || fault "$lane: stopped after $(clock "$limit"), it was not over"
+  if [[ $lane == pictures ]]; then
+    summary=$(grep 'are as they were, bit for bit' "$log" | tail -n 1) || true
+    printf '%-9s %6s %s\n' "$lane" "${took[$lane]}" "${summary:-NOT COMPARED}"
+    bad=$(told "$list" FAILED; told "$list" "NOT THE SAME TWICE")
+    [[ -z $bad ]] || fault "$bad"
+    [[ -n $summary && $code -le 1 ]] && ! grep -q '^it could not draw all' "$log" || fault "pictures: NOT ALL HAVE BEEN COMPARED, see $log"
+  else
+    has_run=0
+    for module in ${modules_of[$lane]}; do
+      failures=$(failures_of "$module" "$home/$lane") said=$(grep -m 1 "^\[error\] ($module / " "$log") || true
+      if ! compgen -G "$home/$lane/${folder_of[$module]}/target/test-reports/*.xml" >/dev/null; then fault "$module: HAS NOT RUN, see $log${said:+$'\n'  $said}"
+      else
+        has_run=$((has_run + 1))
+        if [[ -n $failures ]]; then fault "$failures"
+        elif [[ -n $said ]]; then fault "$module: failed, though none of its tests did, see $log${said:+$'\n'  $said}"; fi
+      fi
+    done
+    read -r passed failed cancelled < <(awk '/^\[info\] Tests: succeeded / { p += $4; f += $6; c += $8 } END { print p + 0, f + 0, c + 0 }' "$log")
+    printf '%-9s %6s %8s %7d %7d %10d\n' "$lane" "${took[$lane]}" "$has_run/$(wc -w <<<"${modules_of[$lane]}")" "$passed" "$failed" "$cancelled"
+    [[ $code == 0 || $faults != "$before" ]] || fault "$lane: ended with $code, see $log"
+  fi
+done
+
+numbers=$(told "$list" "the same picture, other numbers" | sed -nE 's/^  ([^ ].*): the same.*/\1/p' | paste -sd, | sed 's/,\b/, /g')
+[[ -z $numbers ]] || printf '\nThe same pictures, other numbers: %s\n' "$numbers"
+sheets=$(told "$list" CHANGED; told "$list" new)
+[[ -z $sheets ]] || printf '\nPICTURES THAT ARE NOT WHAT THEY WERE:\n%s\n' "$sheets"
+[[ -z $faults ]] || printf '\nFAILED:\n%s' "$faults"
+echo
+code=0 end="PASSED: all tests, and no picture is another"
+if [[ -n $sheets ]]; then code=3 end="NOT A PASS YET: LOOK AT $(grep -c '^  [^ ]' <<<"$sheets") PICTURES ABOVE BEFORE A PUSH; all tests passed"; fi
+if [[ -n $faults ]]; then code=1 end="FAILED${sheets:+, AND THERE ARE PICTURES TO LOOK AT}"; fi
+echo "$end; $(clock $SECONDS)"
+exit $code
+}

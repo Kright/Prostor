@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# Looks through a release that lies in a folder as in a repository of Maven, before it is sent to Maven Central, from where nothing is taken back:
+#   sbt publishSigned && tools/check-release target/sona-staging
+#   tools/check-release [--unsigned] [--words <file>] <folder>
+# Each module has its pom, jar, sources and documentation, with right checksums and signatures by a key that gpg knows; the pom has what Central asks for, and no library of tests;
+# no jar names this computer or a word of the file, a regular expression a line. Prints the sizes. Its 0 is a pass.
+import argparse
+import hashlib
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree
+
+arguments = argparse.ArgumentParser()
+arguments.add_argument("--unsigned", action="store_true", help="without signatures, for a trial")
+arguments.add_argument("--words", type=Path, help="what no jar may hold: a regular expression a line, large and small letters alike")
+arguments.add_argument("folder", type=Path)
+options = arguments.parse_args()
+
+faults = []
+# folders of a user on Linux, Windows and macOS, and that of this checkout
+forbidden = [re.compile(rb"/home/\w|/Users/\w|[A-Z]:\\+Users\\"), re.compile(re.escape(str(Path(__file__).resolve().parent.parent).encode()))]
+if options.words:
+    lines = options.words.read_text().splitlines()
+    forbidden += [re.compile(line.encode("latin-1"), re.IGNORECASE) for line in lines if line.strip() and not line.startswith("#")]
+ofTests = re.compile(r"testkit|scalatest|scalactic", re.IGNORECASE)
+megabyte = 1e6
+
+
+def check(isRight, fault):
+    if not isRight:
+        faults.append(fault)
+
+
+def checkPom(pom, name, version, released):
+    text = pom.read_text()
+    root = ElementTree.fromstring(re.sub(r'xmlns(:\w+)?="[^"]*"|xsi:\w+="[^"]*"', "", text))
+    needed = ["name", "description", "url", "licenses/license/name", "licenses/license/url", "developers/developer/name", "developers/developer/email", "scm/url", "scm/connection", "scm/developerConnection"]
+    for path in needed:
+        check((root.findtext(path) or "").strip(), f"{pom.name}: no {path}")
+    check(root.findtext("version") == version, f"{pom.name}: its version is {root.findtext('version')}, its folder {version}")
+    check(root.find("repositories") is None, f"{pom.name}: names repositories, which Central does not want")
+    check(not ofTests.search(text), f"{pom.name}: speaks of tests, {ofTests.findall(text)}")
+    seen = set()
+    for dependency in root.iterfind("dependencies/dependency"):
+        group, artifact, wanted, scope, classifier = (dependency.findtext(key) for key in ("groupId", "artifactId", "version", "scope", "classifier"))
+        check(wanted and "SNAPSHOT" not in wanted, f"{pom.name}: {artifact} {wanted}")
+        check(scope != "test", f"{pom.name}: {artifact} is for tests")
+        check((group, artifact, classifier) not in seen, f"{pom.name}: {artifact} stands twice")
+        seen.add((group, artifact, classifier))
+        # a module of the same release
+        if group == root.findtext("groupId") and wanted == version:
+            check((artifact, version) in released, f"{pom.name}: {artifact} {version} is not in the folder")
+
+
+def checkJar(jar, module):
+    with zipfile.ZipFile(jar) as opened:
+        check(opened.testzip() is None, f"{jar.name}: broken")
+        names = opened.namelist()
+        check(len(names) == len(set(names)), f"{jar.name}: has a file twice")
+        texts = f"META-INF/licenses/{module}/"
+        check(texts + "LICENSE" in names or texts + "LICENCES.md" in names, f"{jar.name}: no licence in {texts}")
+        if module == "prostor-natives" and not jar.stem.endswith(("-sources", "-javadoc")):
+            check(texts + "NOTICES.txt" in names, f"{jar.name}: no NOTICES.txt")
+        for entry in names:
+            check(not re.search(r"testkit|\w+Suite\b", entry), f"{jar.name}: {entry} is of tests")
+            content = entry.encode() + b"\n" + opened.read(entry)
+            for word in forbidden:
+                if found := word.search(content):
+                    around = content[max(0, found.start() - 30):found.end() + 30].decode("latin-1")
+                    faults.append(f"{jar.name}: {entry}: {around!r}")
+
+
+def checkChecksums(file):
+    for kind in ("md5", "sha1"):
+        written = file.with_name(f"{file.name}.{kind}")
+        right = hashlib.new(kind, file.read_bytes()).hexdigest()
+        check(written.is_file() and written.read_text().split()[:1] == [right], f"{file.name}: no {kind}, or a wrong one")
+
+
+def checkSignature(file):
+    signature = file.with_name(f"{file.name}.asc")
+    if not signature.is_file():
+        faults.append(f"{file.name}: not signed")
+        return
+    verified = subprocess.run(["gpg", "--batch", "--no-auto-key-retrieve", "--verify", signature, file], capture_output=True, text=True)
+    check(verified.returncode == 0, f"{signature.name}: {verified.stderr.strip()}")
+
+
+poms = sorted(options.folder.rglob("*.pom"))
+released = {(pom.parent.parent.name, pom.parent.name) for pom in poms}
+check(poms, f"no pom below {options.folder}")
+expected = set()
+print(f"{'':42}{'jar':>8}{'sources':>9}{'javadoc':>9}   MB")
+for pom in poms:
+    name, version = pom.parent.parent.name, pom.parent.name
+    check("SNAPSHOT" not in version, f"{name}: {version} is no release")
+    checkPom(pom, name, version, released)
+    present, sizes = [pom], []
+    for kind in ("", "-sources", "-javadoc"):
+        jar = pom.with_name(f"{name}-{version}{kind}.jar")
+        if jar.is_file():
+            present.append(jar)
+            sizes.append(jar.stat().st_size / megabyte)
+            checkJar(jar, name.removesuffix("_3"))
+        else:
+            sizes.append(0)
+            faults.append(f"{jar.name}: is not there")
+    for file in present:
+        checkChecksums(file)
+        if not options.unsigned:
+            checkSignature(file)
+        expected |= {file.with_name(file.name + ending + sum) for ending in ("", ".asc") for sum in ("", ".md5", ".sha1")}
+    print(f"{name + ' ' + version:42}{sizes[0]:8.2f}{sizes[1]:9.2f}{sizes[2]:9.2f}")
+
+files = [file for file in options.folder.rglob("*") if file.is_file()]
+for file in files:
+    check(file in expected, f"{file.relative_to(options.folder)}: what is it for?")
+print(f"{len(poms)} modules, {len(files)} files, {sum(file.stat().st_size for file in files) / megabyte:.1f} MB")
+
+for fault in faults:
+    print(fault, file=sys.stderr)
+print("nothing wrong found" if not faults else f"{len(faults)} faults")
+sys.exit(1 if faults else 0)

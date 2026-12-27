@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Runs a command with a display nobody sees: the tests of windows, tools/hidden-display sbt glfw/test, or any program with a window.
+# Everything it starts is there and has no way to the desktop: without WAYLAND_DISPLAY a client of Wayland takes `wayland-0`, so it is empty and not
+# taken away, and by XDG_SESSION_TYPE GLFW takes X11 at once.
+# With metacity, if there is one, for without a window manager no window is put away or full screen, and a test of it fails.
+# Without the repeat of keys, by xset if it is there: on a busy machine a test holds a key for longer than it takes to begin, and "x" is typed as "xxxx".
+# Xvfb is the system's or the one in .tools/xvfb, put there without root by
+#   cd .tools && apt-get download xvfb && dpkg -x xvfb_*.deb xvfb && rm xvfb_*.deb
+# HIDDEN_MONITORS="left 1280x720+0+0 middle 1280x720+1280+0 right 1280x720+2560+0" cuts the display into such monitors, each of 60 cm; HIDDEN_SCREEN=3840x720 is its size. The names are for
+# `xrandr --delmonitor`, with which a test unplugs one. It takes gcc, for tools/several-monitors.c and tools/metacity-monitors.c.
+# HIDDEN_DPI=192 makes it a desktop of scale 2, by xrdb.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+xvfb=$(command -v Xvfb || echo "$root/.tools/xvfb/usr/bin/Xvfb")
+if [[ ! -x $xvfb ]]; then
+  echo "no Xvfb: see the top of $0" >&2
+  exit 2
+fi
+
+number=$(mktemp)
+"$xvfb" -displayfd 3 -screen 0 "${HIDDEN_SCREEN:-1920x1080}x24" -nolisten tcp 3>"$number" 2>/dev/null &
+server=$!
+trap 'kill $server ${manager:-} 2>/dev/null; rm -f "$number"' EXIT
+for _ in {1..50}; do
+  [[ -s $number ]] && break
+  sleep 0.1
+done
+[[ -s $number ]] || { echo "Xvfb has not started" >&2; exit 1; }
+
+display=:$(cat "$number")
+if command -v metacity >/dev/null; then
+  mended=
+  if [[ -n ${HIDDEN_MONITORS:-} ]]; then
+    mkdir -p "$root/target/several-monitors"
+    mended=$root/target/several-monitors/metacity-monitors.so
+    gcc -shared -fPIC -O1 -o "$mended" "$root/tools/metacity-monitors.c" -ldl
+  fi
+  env -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" GSETTINGS_BACKEND=memory LD_PRELOAD="$mended" metacity --sm-disable >/dev/null 2>&1 &
+  manager=$!
+  sleep 1
+fi
+
+# after the manager: a server whose last client has gone forgets it
+if command -v xset >/dev/null; then
+  DISPLAY="$display" xset r off
+fi
+
+if [[ -n ${HIDDEN_DPI:-} ]]; then
+  echo "Xft.dpi: $HIDDEN_DPI" | DISPLAY="$display" xrdb -nocpp -merge
+fi
+
+libraries=${LD_LIBRARY_PATH:-}
+if [[ -n ${HIDDEN_MONITORS:-} ]]; then
+  output=screen
+  read -ra cut <<<"$HIDDEN_MONITORS"
+  for ((i = 0; i < ${#cut[@]}; i += 2)); do
+    IFS='x+' read -r width height x y <<<"${cut[i + 1]}"
+    DISPLAY=$display xrandr --setmonitor "${cut[i]}" "$width/600x$height/$((600 * height / width))+$x+$y" $output
+    # the only output is of the first
+    output=none
+  done
+  stand=$root/target/several-monitors
+  mkdir -p "$stand"
+  real=$(ldconfig -p | awk '/libXrandr\.so\.2 .*x86-64/ { print $NF; exit }')
+  # it stays when GLFW has let it go, or the real one, which is still there, would be taken the next time
+  gcc -shared -fPIC -O1 -Wl,-z,nodelete -DREAL="\"$real\"" -o "$stand/libXrandr.so.2" "$root/tools/several-monitors.c" -ldl -lX11
+  libraries=$stand${libraries:+:$libraries}
+fi
+
+LD_LIBRARY_PATH=$libraries DISPLAY=$display PROSTOR_TEST_DISPLAY=$display WAYLAND_DISPLAY="" XDG_SESSION_TYPE=x11 "$@"

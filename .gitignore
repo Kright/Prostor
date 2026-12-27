@@ -1,0 +1,12 @@
+target/
+.bsp/
+.idea/
+.metals/
+.bloop/
+*.class
+hs_err_pid*.log
+AGENTS.local.md
+/private/*
+.tools/
+/bench/journal.tsv
+.lwjgl/

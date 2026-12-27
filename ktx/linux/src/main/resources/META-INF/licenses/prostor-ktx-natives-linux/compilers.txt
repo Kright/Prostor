@@ -1,0 +1,6 @@
+PRETTY_NAME="AlmaLinux 8.10 (Cerulean Leopard)"
+gcc-toolset-14-gcc-c++-14.2.1-11.el8_10.x86_64
+gcc-toolset-14-binutils-2.41-4.el8_10.1.x86_64
+gcc-toolset-14-libstdc++-devel-14.2.1-11.el8_10.x86_64
+glibc-2.28-251.el8_10.37.x86_64
+cmake-3.26.5-2.el8.x86_64

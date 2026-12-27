@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# Makes the font of prostor-text (text/DESIGN.md, "The font"): of Inter-Medium.ttf only the letters of TextFont.usual, with their kerning. Needs fontTools.
+#   tools/cut-font <Inter-Medium.ttf> text/src/main/resources/me/kright/prostor/text/Inter-Medium.ttf
+import sys
+from fontTools import subset
+from fontTools.ttLib import TTFont
+source, target = sys.argv[1:]
+letters = [*range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x400, 0x460), *map(ord, "ҐґҒғҖҗҚқҢңҮүҰұҲҳҺһӘәӨө"),
+           *map(ord, "‐‑‒–—‘’‚“”„†•…‰′″‹›€₴₸₽№™←↑→↓−≈≠≤≥■▲▶▼◀●★✓")]
+options = subset.Options(layout_features=["kern"], hinting=False, name_IDs=[0, 1, 2, 3, 4, 5, 6, 13, 14], notdef_outline=True)
+font = TTFont(source, recalcTimestamp=False)
+cut = subset.Subsetter(options)
+cut.populate(unicodes=letters)
+cut.subset(font)
+# stb_truetype reads pairs, but none that stand in an extension
+for lookup in font["GPOS"].table.LookupList.Lookup:
+    if lookup.LookupType == 9:
+        lookup.SubTable = [extension.ExtSubTable for extension in lookup.SubTable]
+        lookup.LookupType = 2
+font.save(target)
+print(len(font.getBestCmap()), font["maxp"].numGlyphs)

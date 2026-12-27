@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Runs suites of a module on the Steam Deck; the exit code is that of scalatest's Runner.
+#   DECK="ssh [options] user@host" tools/deck vulkan me.kright.prostor.vulkan.VulkanDevicesSuite
+# Or a program, in a window on its desktop, with the models of .tools/models:
+#   DECK="ssh [options] user@host" tools/deck run drift me.kright.prostor.examples.drift.drift 20.5
+# It leaves ~/prostor/drift/drift.sh there, which starts the program with arguments of its own.
+# Or only brings the JRE and a folder of this machine into a folder of ~/prostor:
+#   DECK="ssh [options] user@host" tools/deck bring <folder> bench/here
+set -euo pipefail
+
+program=
+if [[ ${1:-} == run ]]; then
+  program=yes
+  shift
+fi
+if [[ $# -lt 2 || -z "${DECK:-}" ]]; then
+  echo 'usage: DECK="ssh [options] user@host" tools/deck <module> <suite class>...  or  tools/deck run <module> <main class> [argument]...  or  tools/deck bring <folder> <folder in ~/prostor>' >&2
+  exit 2
+fi
+module=$1
+host=${DECK##* } ssh=${DECK% *}
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+send() { rsync -a --copy-links --delete --info=stats1 -e "$ssh" "$1/" "$host:prostor/$2/" | grep '^sent'; }
+
+bring_jre() {
+  local modules=java.se,jdk.unsupported,jdk.management
+  local jre=$root/target/deck/jre-$({ java --version; echo "$modules"; } | sha1sum | cut -c1-12)
+  if [[ ! -d $jre ]]; then
+    jlink --add-modules "$modules" --output "$jre.new"
+    mv "$jre.new" "$jre"
+  fi
+  $DECK "mkdir -p prostor/$1 prostor/tmp"
+  send "$jre" jre
+}
+
+if [[ $module == bring ]]; then
+  bring_jre "$3"
+  send "$2" "$3"
+  exit
+fi
+
+cd "$root"
+classpath=$(sbt --batch -error "export $module/Test/fullClasspath" </dev/null) || { echo "$classpath" >&2; exit 1; }
+
+stage=$root/target/deck/$module
+rm -rf "$stage"
+mkdir -p "$stage"
+remote_classpath=
+IFS=: read -ra entries <<<"$(tail -n 1 <<<"$classpath")"
+for entry in "${entries[@]}"; do
+  [[ -e $entry ]] || continue
+  name=$(basename "$entry")
+  [[ -d $entry ]] && name=$(tr / - <<<"${entry#"$root"/}")
+  ln -s "$entry" "$stage/$name" # fails on two jars of one name
+  remote_classpath+=classpath/$name:
+done
+
+$DECK "echo \"Deck before the run: GPU \$(cat /sys/class/drm/card*/device/gpu_busy_percent)%, load \$(cut -d' ' -f1 /proc/loadavg), \$(pgrep -cx java) java\""
+bring_jre "$module/classpath"
+send "$stage" "$module/classpath"
+
+# the Deck has no validation layer of its own
+layers=$root/.tools/vulkan-layers
+if [[ -d $layers ]]; then
+  $DECK 'mkdir -p prostor/vulkan-layers'
+  send "$layers" vulkan-layers
+fi
+
+options_of() { tr '\n' ' ' <"$root/tools/$1.jvm"; }
+
+# by default LWJGL unpacks into /tmp, the JVM keeps its counters there and Mesa its cache in ~/.cache
+run() { # <options of the JVM> <class and its arguments>
+  $ssh $terminal "$host" "$desktop cd prostor/$module && XDG_CACHE_HOME=\$HOME/prostor/cache \
+    VK_ADD_LAYER_PATH=\$HOME/prostor/vulkan-layers/share/vulkan/explicit_layer.d ../jre/bin/java --enable-native-access=ALL-UNNAMED \
+    -XX:-UsePerfData -Djava.io.tmpdir=\$HOME/prostor/tmp $1 -cp '$remote_classpath' $2"
+}
+
+terminal= desktop=
+if [[ -n $program ]]; then
+  if [[ -d .tools/models ]]; then
+    $DECK "mkdir -p prostor/$module/.tools"
+    send .tools/models "$module/.tools/models"
+  fi
+  # the car that `drift` reads
+  if [[ $module == drift ]]; then
+    $DECK "mkdir -p prostor/drift/examples/drift"
+    rsync -a -e "$ssh" examples/drift/roadster.glb "$host:prostor/drift/examples/drift/"
+  fi
+  # Ctrl-C ends the program there too
+  if [[ -t 0 ]]; then terminal=-t; fi
+  # the desktop of whoever is logged in there, with its screen awake
+  if [[ " $* " != *" --headless "* ]]; then
+    desktop='export $(systemctl --user show-environment | grep -E "^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR)="); kscreen-doctor --dpms on;'
+  fi
+  launcher=prostor/$module/${2##*.}.sh
+  $DECK "cat >$launcher && chmod +x $launcher" <<EOF
+#!/bin/bash
+# written by tools/deck: the program without it, for a menu of Steam
+cd ~/prostor/$module && XDG_CACHE_HOME=~/prostor/cache exec ../jre/bin/java $(options_of program)\\
+  -XX:-UsePerfData -Djava.io.tmpdir=\$HOME/prostor/tmp -cp '$remote_classpath' $2 "\$@"
+EOF
+  run "$(options_of program)" "$(printf '%q ' "${@:2}")"
+  exit
+fi
+
+ordinary= allocations=
+for suite in "${@:2}"; do
+  if [[ $suite == *AllocationSuite ]]; then allocations+=" -s $suite"; else ordinary+=" -s $suite"; fi
+done
+runner="org.scalatest.tools.Runner -oW -S 42"
+
+# in a JVM of their own, as build.sbt runs them
+result=0
+if [[ -n $ordinary ]]; then run "" "$runner$ordinary" || result=$?; fi
+if [[ -n $allocations ]]; then run "$(options_of allocation-suites)" "$runner$allocations" || result=$?; fi
+exit $result

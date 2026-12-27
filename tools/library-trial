@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Takes the engine as a program of somebody else does, by README.md alone: publishes it into a folder of its own, makes a project of the first build.sbt and the first
+# program of that page and draws a frame without a window. Leaves target/library-trial/program/hello.png. A minute; ~/.ivy2/local is not touched.
+#   tools/library-trial [<folder>]     # nothing is published: the engine is in this one, laid out as a repository of Maven, and nothing of ours is taken from elsewhere
+#   tools/library-trial target/sona-staging     # what `publishSigned` has laid there for Maven Central
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+trial=$root/target/library-trial
+version=0.1.0-trial
+repository=
+if [[ $# -gt 0 ]]; then
+  repository=$(cd "$1" && pwd)
+  version=$(cd "$repository/me/kright/prostor-engine_3" && echo *)
+fi
+rm -rf "$trial"
+mkdir -p "$trial/ivy" "$trial/caches" "$trial/program/project" "$trial/program/src/main/scala"
+
+# the first listing of Scala that has these words
+listing() { awk -v words="$1" '/^```scala/ { text = ""; isIn = 1; next } /^```/ { if (isIn && index(text, words)) { printf "%s", text; exit } isIn = 0 } isIn { text = text $0 "\n" }' "$root/README.md"; }
+
+cp "$root/project/build.properties" "$trial/program/project/"
+listing 'libraryDependencies' | sed "s/\(\"prostor-engine\" % \)\"[^\"]*\"/\1\"$version\"/" >"$trial/program/build.sbt"
+[[ -z $repository ]] || echo "resolvers += \"trial\" at \"file://$repository\"" >>"$trial/program/build.sbt"
+listing '@main def hello' >"$trial/program/src/main/scala/Hello.scala"
+
+cd "$root"
+[[ -n $repository ]] || sbt --batch -error -Dsbt.ivy.home="$trial/ivy" "set ThisBuild / version := \"$version\"" publishLocal </dev/null
+cd "$trial/program"
+# with caches of its own: natives that another program has left would hide those that are missing
+COURSIER_CACHE=${COURSIER_CACHE:-$HOME/.cache/coursier/v1} XDG_CACHE_HOME=$trial/caches sbt --batch -Dsbt.ivy.home="$trial/ivy" "run --headless 3 --png hello.png --report" </dev/null
+[[ -s hello.png ]]

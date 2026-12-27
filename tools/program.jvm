@@ -1,0 +1,4 @@
+--enable-native-access=ALL-UNNAMED
+-XX:+UseZGC
+-Xmx8g
+-XX:SoftMaxHeapSize=3g
