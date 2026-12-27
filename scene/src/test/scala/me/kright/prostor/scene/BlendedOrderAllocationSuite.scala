@@ -11,19 +11,21 @@ import scala.collection.immutable.ArraySeq
 import scala.util.Random
 
 class BlendedOrderAllocationSuite extends AnyFunSuite {
-  test("sorting every frame allocates nothing") {
+  test("sorting every frame allocates nothing for an object") {
     val random = new Random(6)
     val objects = FlatArray.from(ArraySeq.fill(1000)(Pga3dPoint(0, 0, 0) + TestCameras.vector(random, 100)))
     val order = new BlendedOrder
     var fastest = Double.MaxValue
+    val sorts = 20
     val allocated = Seq.fill(300)(ThreadAllocations.during {
-      for (i <- 0 until 20) {
+      for (i <- 0 until sorts) {
         val started = System.nanoTime()
         order.sort(objects, eye = Pga3dPoint(i, 0, 0))
         fastest = Math.min(fastest, (System.nanoTime() - started) / 1e3)
       }
     })
     info(f"$fastest%.0f us for ${objects.size} objects")
-    assert(allocated.takeRight(20).max < 1000, s"$allocated")
+    // not 0: `Arrays.sort` makes an array of 24 bytes for each of its partitions, some 15 here, and the compiler takes them away on some processors only
+    assert(allocated.takeRight(20).max < sorts * objects.size, s"$allocated")
   }
 }
