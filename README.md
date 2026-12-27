@@ -23,7 +23,9 @@ It is **not** a whole game engine: it has no physics and no sound, and its edito
 The whole commands are in "Try it". All pictures are frames of the engine, made smaller and not touched otherwise. The lantern of the street is a model of Khronos, CC0, the roadster is a file of [`drift`](examples/drift/README.md); all else is made in code.
 
 ## Made to be used by agents
-`docs/wishes.md` goes from a wish to a line of code, `docs/faults.md` from what looks wrong to its cause; their lines are compiled by tests. A game runs without a window into a PNG. Errors and `app.explain(node)` say in words what is wrong, a running program answers over MCP, scenes are files of text. `docs/game-agents.md` has lines for the `AGENTS.md` of a game.
+`docs/wishes.md` goes from a wish to a line of code, `docs/faults.md` from what looks wrong to its cause; their lines are compiled by tests. A game runs without a window into a PNG. Errors and `app.explain(node)` say in words what is wrong, scenes are files of text.
+**MCP is built in**: an agent asks the running game what it draws and why, takes a picture from any place, changes settings. A line in `build.sbt` and two in the program open it: [`remote/README.md`](remote/README.md).
+`docs/game-agents.md` has lines for the `AGENTS.md` of a game.
 
 ## What it can do
 - **Models** of glTF, read beside the loop. Coarser versions for the distance are made by itself.

@@ -8,6 +8,7 @@ import me.kright.prostor.tracks.{GroundTracks, TrackKind}
 import me.kright.prostor.light.{LightGlsl, LightSettings}
 import me.kright.prostor.sky.{Clouds, EarthSky}
 import me.kright.prostor.smoke.{Smoke, SmokeKind, SmokeSettings}
+import me.kright.prostor.text.TextAlign
 
 import java.nio.file.Path
 import scala.util.Using
@@ -89,8 +90,9 @@ def playDrift(app: ProstorApp, smoke: Smoke, file: Path, tyre: SmokeKind = Smoke
   }
 }
 
-/** until the car is driven, and how the mouse comes back when it was let go */
+/** the address, the keys until the car is driven, and how the mouse comes back when it was let go */
 private def tellKeys(app: ProstorApp, car: SlidingCar, camera: CarCamera): Unit = {
+  app.text.line("kright.me/en/prostor", x = 0.98, y = 0.03, size = 0.024, align = TextAlign.Right)
   if (!car.isDriven) {
     app.text.line("W S  go, brake     A D  steer     space  lock the rear wheels     arrows  the left mirror, from the seat", y = 0.88, size = 0.03)
     app.text.line("mouse, wheel  look round, nearer     C  another view: behind, the seat, aside     Esc  free the mouse     F1  panels", y = 0.92, size = 0.03)

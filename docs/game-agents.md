@@ -10,7 +10,9 @@ An empty repository begins with the `build.sbt` and the program of [`README.md`,
 - **Read** its `README.md`, then `docs/wishes.md`: "I want X", the line of code, the `README.md` of the module that tells more. No `DESIGN.md` is needed for a game.
 - **Look at your work after each change**: `sbt "run --headless 60 --png target/look.png"` opens no window; open the file and look. `--png target/look --every 20` keeps more frames, `--explain <node>` says why a thing is seen or not,
   `--pixel <x>,<y>` its light, `--report` the times. Keys are pressed by `HeadlessRun.split(options, script = …)`. Two runs on one card are the same to the bit, but for 1 of 255 in a few pixels of a scene of tens of thousands of things: a picture is a test.
-- **Wrong or slow**: `docs/faults.md`, from what is seen to what is opened. A running program answers questions by MCP: `remote/README.md`.
+- **Wrong or slow**: `docs/faults.md`, from what is seen to what is opened.
+- **Ask the running game by MCP**: what it draws, why a thing is not seen, what a frame costs, a picture from any place; settings change while it runs. It is a module of its own, `prostor-remote`, and shut until the game opens it. Do so at the start of the work, behind an option `--remote`:
+  `libraryDependencies += "me.kright" %% "prostor-remote" % …`, `app.scope(new RemoteServer(app))` before the loop, `remote.answer()` after each `draw`; your person types once `claude mcp add --scope user --transport http prostor http://127.0.0.1:21767/mcp`. The whole of it: `remote/README.md`.
 - **Traps**
   - y is up, z ahead, **x to the left**: for who looks along z, to the right is to smaller x. Cameras and lamps too look along +z of their pose, not along -z as in Godot or three.js. Metres, radians, seconds.
   - An evening, a night, a room are black without an `AppEye` and its `follow()` in each turn: the exposure is that of noon. Lit things burnt to white by night: `leastNits` of `app.settings.eye`.

@@ -82,6 +82,7 @@ class DocumentsSuite extends AnyFunSuite {
 
     assert(readme.contains(s"""\nscalaVersion := "${ofBuild("scalaVersion")}""""))
     assert(readme.contains(s"""\nlibraryDependencies += "me.kright" %% "prostor-engine" % "${ofBuild("version")}""""))
+    assert(Files.readString(root.resolve("remote/README.md")).contains(s"""\nlibraryDependencies += "me.kright" %% "prostor-remote" % "${ofBuild("version")}""""))
     assert(readme.contains(s"sbt ${Files.readString(root.resolve("project/build.properties")).trim.stripPrefix("sbt.version=")} "))
   }
 

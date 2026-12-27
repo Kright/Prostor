@@ -1,12 +1,13 @@
 package me.kright.prostor.remote
 
 import me.kright.gametools.pga3d.Pga3dPoint
-import me.kright.prostor.engine.ProstorApp
+import me.kright.prostor.engine.{HeadlessRun, ProstorApp}
 import me.kright.prostor.engine.camera.FlyingCamera
 import me.kright.prostor.model.Placement
 
 import java.util.concurrent.CompletableFuture
 import scala.collection.immutable.ArraySeq
+import scala.util.Using
 
 class RemoteReadmeSuite extends RemoteAppTests {
   /** @param ask what one outside does; the program ends after it */
@@ -37,5 +38,24 @@ class RemoteReadmeSuite extends RemoteAppTests {
         assert(client.call("nodes").text.contains("red at 3 0 6"))
       }
     }
+  }
+
+  cardTest("the first program opens its door by an option and ends") { _ =>
+    hello("--headless", "3", "--remote")
+  }
+}
+
+
+@main def hello(options: String*): Unit = {
+  val (run, own) = HeadlessRun.split(options)
+  Using.resource(new ProstorApp("Hello", 1280, 720, run))(playHello(_, isRemote = own.contains("--remote")))
+}
+
+def playHello(app: ProstorApp, isRemote: Boolean): Unit = {
+  val remote = if (isRemote) app.scope(new RemoteServer(app)) else null
+  val camera = new FlyingCamera(Pga3dPoint(0, 2, -5))
+  while (app.nextFrame()) {
+    app.draw(app.look(camera.pose))
+    if (remote != null) remote.answer()
   }
 }
