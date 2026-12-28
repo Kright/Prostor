@@ -130,8 +130,10 @@ final class TexelImage(val name: String, val width: Int, val height: Int, val fo
 - **Glass** is `transmission` (t) above 0 beside any `state`: the scene draws it in the blended pass, a `CutOut` one still with its holes. `Opaque`
   ignores `opacity` and the alpha of the map: they count as 1. `Blended` with t = 0 is a decal, whose reflection fades with it. With F the
   reflection of Fresnel: colour = opacity × (specular + (1 − F) × (1 − t) × diffuse), background × (1 − opacity × (1 − (1 − F) × t × (1 − metallic)
-  × mean of the base colour)); never more light than came. A `doubleSided` pane has an outer side, its front, and an inner one: seen from its back it darkens and passes
-  light the same, and lights glint on it, but the sky is not mirrored, for a cabin or a room is there. A tint in colour, refraction and blur of what is behind are not done.
+  × base colour)), channel by channel; never more light than came. A `doubleSided` pane has an outer side, its front, and an inner one: seen from its back it darkens and passes
+  light the same, and lights glint on it, but the sky is not mirrored, for a cabin or a room is there. Refraction and blur of what is behind are not done.
+  - **The base colour is what a pane lets through seen straight on**, at a slant the same: the longer way through the glass, the colour to the power 1/cos inside it, is left out. By n = 1.5 the power is 1.06 at 30°, 1.22 at 60° and 1.34 at most:
+    0.5 is 0.43 at 60°, where the reflection takes 9 % already and at 80° 39. It would have to be paid by the grey windscreen too, or a pane that gets a hue would jump.
 - **`diffuseTransmissionColor` is a part of the base colour**, not a colour by itself as in glTF: so one map colours both sides, a leaf never sends on more than its base colour, and neither a map nor a row grows.
 - **The normal of a thin thing is mirrored in its triangle where it looks away from the eye**, and else believed; the winding has no say. glTF turns the normal of a back round, and what has no share keeps to that. For a leaf whose normal is that of its triangle the two
   are the same. Turned round, grass whose normals look up was lit from below on its back; never touched, a leaf with its own normals sent back the same to both sides, more than came.

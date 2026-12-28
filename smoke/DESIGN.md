@@ -22,9 +22,12 @@ Stands on `prostor-view`. Lamps and the shadows of things are functions a progra
 Four passes of compute, then one function in every shader that asks for the air.
 
 1. **Density**, a grid of the world: 4 levels of 64×16×64 cells around the viewpoint, 0.35, 1.05, 3.15 and 9.45 m, 280 m to each side, two more, 28 and 85 m, for `farthest` over 280, moved by four cells at a time. A puff is widened by 1.2 to 1.6 cells, so a level holds its amount however
-   fine it is.
+   fine it is. **In height they lie where the smoke is that the eye sees**, by its mean and twice its spread, and not around an eye above it: a level is 16 cells high, so from 10 m above smoke on the ground was in cells of 1 m,
+   from 25 in those of 3 m, whose squares were the edge of a beam. From above they reach lower by up to ten cells, as far as the ground: over high smoke the finest were at its top, and lamps stand below. **The finest level is not made where a texel of `ways` is 1.4 of its cells**, 14 m over the smoke with 8.5 mrad, 36 with 3.4, and gives way from 1.2 on:
+   it is most of the price from above, two thirds of the light, and adds little there. Without it the edge of a beam is off by 0.03 rms from any height, with it by 0.01 to 0.02; without the second, by 0.1, so that one stays.
 2. **Light** of a cell, section 4.
-3. **Ways**: that light by direction and distance, 8 slices, so a column needs one fetch a slice, not 4 to 12.
+3. **Ways**: that light by direction and distance, 8 slices, so a column needs one fetch a slice, not 4 to 12. Of a slice, 3 m thick 25 m away, only what is in the box around all puffs and over the ground:
+   over smoke cells are not lit, under the ground they are coarser. Both together, the share of a beam in a layer from 10, 25 and 50 m above: off by 0.01, 0.01 and 0.04 rms, with 8.5 mrad by 0.01, 0.04 and 0.06, before by 0.03, 0.12 and 0.48.
 4. **Columns**: a map by angle around the eye, `SlicedEyeField` of `prostor-view`, common to all displays. A texel is **an angle**, not a number of pixels. A group of 8×8 finds its puffs by a mask; they come sorted
    by their near side. A texel lays each over 32 or 48 slices, logarithmic up to 280 m, and as many more of the same steps as `farthest` asks, 63 for 1500 m, **lights a slice when no later puff can reach it, and stops when 0.4 % is left to see**. Only 16 slices are in shared memory at a time.
    Results: `whole`, all the way; `volume`, by slice, at a half of the resolution, the slices as tiles of one image. Behind smoke the light that is left is exact to 0.006 whatever the slices are; inside a puff that is 2 deep a metre it is
@@ -62,6 +65,10 @@ A fragment of the display reads `volume` at its own distance and adds what the f
 - Cards that face the camera: another plane on each display, order pops, 30 layers over the screen are ~6 ms on the Deck by estimate, a half of the resolution brings depth-aware upsampling into MSAA. The cost is not bounded.
 - March of a grid by each pixel of the displays, or a fluid: cells of 9 cm are 4 million, 1.1 to 4.8 ms on a strong card by the author of one; a march without noise and history has bands (decision 22).
 - Froxels of a screen, one grid for density: 16-pixel cells lose the billows; engines hide it by history.
+- The three places of a slice of `ways` strewn over its texel too, against the steps of a texel in the edge of a beam: 0.062 rms and not 0.063, 25 m above with 8.5 mrad.
+- Cells of a level left unlit where a finer one has all of the share: 0.1 % of the light.
+- A long fade of the finest level: both are made all through it.
+- The levels at the top of the box around all puffs: one puff that is gone moves them by four cells, and light by a lamp jumps.
 - Splatting balls was tried and given up by a studio that shipped voxels (SIGGRAPH 2026): dots, blur, broken edges, costly shadows. Here the detail is on the puffs and not in their number, a surface reads its own distance, and shadows come from the grid.
 - Groups of 4×4 with all 48 slices in shared memory, light fetched by each texel: **18.5 ms on the Deck against 0.9** for nearly the same picture; some 0.5 on the 4080, which had hidden it.
 - Light sampled by puff or in an atlas of tiles: a beam gets the size of a puff.
@@ -74,13 +81,14 @@ A fragment of the display reads `volume` at its own distance and adds what the f
   worst 1.7 times; the pictures of a ball by the shaders are 24 % rms from it, 1.9 times at worst: the rim of a deep one before the sun. The first guess, `1.6 s / (1 + 0.75 (1 − g) τ)`, was three times too bright in thin smoke. Albedo 0.99.
 - **The sky and the ground**: 7 directions, 4 steps each, as a diffusion lets through.
 - **Lamps**: a cell takes those that `airLight` finds for it, each with `candela` by the width of the cell, so a thin beam does not flicker; 5 steps towards the lamp, the same two terms. The lobe is exact, for each lamp and the eye of this
-  grid: a lamp glows through smoke, and lamps on both sides are right. Against integrals of a cone, of a lamp behind smoke and beside the eye, of two: all of the light to 8 %, a way to 20. A lamp within smoke is dimmer by 10 % in all, and by
-  25 % brighter or darker as it goes from cell to cell. `ways` takes three places of a slice then, for with one that is a half more.
+  grid: a lamp glows through smoke, and lamps on both sides are right. Against integrals of a cone, of a lamp behind smoke and beside the eye, of two: all of the light to 8 %, a way to 20. `ways` takes three places of a slice then.
+- **A lamp within smoke** lights cells as a soft ball does, `prostor-light` DESIGN, section 7; by the middles of cells it was a square of 2 m, up to 0.9 off its mean picture as it went from cell to cell, now 0.09 to 0.28, 0.47 at worst from 25 m with 8.5 mrad. Behind it, from 10 to 25 m above with 3.4 mrad, 0.02 of the most there is
+  0.5 m off; with 8.5 mrad, where cells are of 1 m, 0.11 from 15 m, and from 25 m 0.78, 0.34 at 1 m and 0.06 at 1.5.
 - **Smoke casts its shadow** on the road, the car and itself: a share of the sun in each cell, read by the light function through `sunThrough` of an `Environment`.
 - **Colour**: extinction is 0.8, 1, 1.3 for red, green and blue: thin smoke before a dark house is blue, thick smoke is white, a white house behind it is cream. The colour of a kind is mixed by its share of the density in a cell, in an image that is there only while something is not white. What is scattered many times has it twice, so deep dust is deeper in colour.
-- **Only blocks of 4³ cells with smoke, or with smoke towards the sun, are lit**: 3.1 → 1.1 ms on the Deck, with fewer steps.
+- **Only blocks of 4³ cells with smoke, or with smoke towards the sun, are lit**: 3.1 → 1.1 ms on the Deck, with fewer steps. A block whose way to the sun misses the box around all puffs asks neither them nor the sky: 0.1 to 0.2 ms less there.
 
-**Rejected**: the mean way of all lamps kept by a cell: 2.6 times too bright across a street with lamps on both sides; an ambient term by hand; octaves of scattering, three lobes for what the fit does in one; opacity maps of the light, another for each lamp.
+**Rejected**: the mean way of all lamps kept by a cell: 2.6 times too bright across a street with lamps on both sides; an ambient term by hand; octaves of scattering, three lobes for what the fit does in one; opacity maps of the light, another for each lamp; the light near a lamp found again in `ways`, by its texels and not by cells: with 3.4 mrad a headlamp is a clean wedge and what is behind it black, but `ways` of `smoke-night` takes 0.26 ms on the 4080 and not 0.02, and from above a car 0.03 and not 0.005.
 
 ## 5. Detail
 - **A noise of 64³ made on the device**, billows on billows with their slope, 1 MB. **Each puff reads it in its own turning axes**: it moves and turns with the smoke and does not slide over it.
@@ -98,6 +106,7 @@ Rejected: gnawing at the edge of each puff: 30 of them average it away.
 - **A dispatch is rounded up to groups and reaches over the edge of a tile**, into the next slice: light of the right edge of the picture came to its left one. `smoke_ways.comp` stops at the edge.
 - **llvmpipe reads memory for threads that have left a loop too**, by the index they have there: the row `findLSB(0)`, −1, before the first puff killed a JVM in one start of five, where a mapping began with the buffer.
   An index has to be a good one for them as well.
+- **Texels nobody wrote lie beside those that are read**: `ways` and `volume` are empty where no smoke is. A tile read on the very middle of its outer texels took the next one in by a last bit, and the edge of the map was black on llvmpipe, now and then.
 - The order by near side is what lets a column stop: rows out of order lose smoke.
 - What is written for an empty block is not the same as nothing: a neighbour is filtered with it.
 
@@ -135,6 +144,11 @@ The look is in the kind: `tyre` is soft, `billows` 1.2 and `fineness` 0.26, chos
 With lamps, `tools/bench times smoke-night`: a street from the seat of a car, 1280×800, 3.4 mrad, lanterns and 8 lamps of two cars, all with shadows, density, light, ways, columns: 4080 0.06, 0.08, 0.01, 0.18; Deck at 1600 MHz 0.14, 0.59,
 0.23, 0.92. The shadows of the sun on smoke are not timed yet.
 
+**From above**, by night in the light of two headlamps, Deck at 1600 MHz, 8.5 mrad, all four passes, against levels that lie around the eye: a car after 20 s from 2 m over the ground 1.53, not 1.63, from 10 m 2.19, not 1.97, from 15 m 1.93, not 1.33,
+from 20 m 0.96, not 1.02, from 25 m 0.92, not 0.91, from 50 m 0.89, not 0.79. So it is dearest, by a half, just before the finest level goes, and never dearer than from 10 m. A wide layer from 25 m, `smoke-above-light`: 1.42, not 1.50;
+with 3.4 mrad, `smoke-above`, the finest level is still there: 4.61, not 3.23, and on the 4080 0.45.
+The soft balls of lamps near by are in the light of cells, on the 4080 0.01 to 0.03 ms more, on the Deck 0.03 to 0.05: `smoke-night` 0.48 to 0.53.
+
 **In mirrors**, the pass `mirrors` before the march and with it, 4080: `smoke` 0.08 and 0.19, `smoke-three` 0.09 and 0.14, `smoke-night` 0.21 and 0.30. `smoke-mirrors`, three displays from the seat, every mirror full of smoke: 0.65 with it. Deck at 1600 MHz, before `airShare`, which took a fifth off on the 4080: `smoke` 0.15 and 0.33, `smoke-night` 2.46 and 3.73.
 
 **What the scene pays**, `smokeSceneBenchmark` of `drift`, all passes that draw into the picture, ms:
@@ -157,7 +171,8 @@ With lamps, `tools/bench times smoke-night`: a street from the seat of a car, 12
   lets through what a display does to 0.03 and gives its light to 8 %, but one way is off by 0.12 to 0.17.
 - **Under a lantern a cloud is an even ball.** Its round edge is that of the light, the smoke goes on behind it. Billows are shaded by their slope to the sun and the sky alone, and old ones are faint. To shade them against "up" when there
   is no sun, as strongly as the sun does, changed nothing to be seen; it would take the direction of the light of lamps at each puff, in the pass that costs the most.
-- A beam in smoke is as sharp as a cell, 0.35 m near by; the dark wedge under a headlight is blurred.
+- A beam in smoke is as sharp as a cell, 0.35 m near by, and as a texel of `ways`, four of `texel`: with 8.5 mrad its edge has steps of 0.85 m from 25 m. The dark wedge under a headlight is blurred, and with 8.5 mrad from over 14 m so is the lamp, a round spot of 2 m that reaches behind it.
+- **A lamp of `Beam.around` in smoke**, a lantern, still lights cells by their middles: near it light depends on where in its cell it is.
 - **Far smoke in a mirror** has neither the air nor the clouds before it.
 - Smoke does not feel walls and kerbs; it lies on one height of ground. A relief is a `SmokeGround` a program gives.
 - Smoke that leaves a tyre does not wrap round its arch: the body is three balls and a box.
@@ -178,7 +193,7 @@ With lamps, `tools/bench times smoke-night`: a street from the seat of a car, 12
 | `SmokeGrid`: density | `SmokeGridSuite` | the sum over cells is the amount of the puffs to 2 %, in each level; moved by a cell, nothing changes |
 | `SmokeColumns`, `SmokeEnvironment` | `SmokeColumnsSuite`, `SmokeFarSuite` | a puff against its integral in doubles, before, within and behind it; a plane pushed through a puff has no step; the order of rows of equal distance does not matter; two displays agree at the seam; nothing jumps in time; without a puff the environment is the same bit for bit |
 | the light of `SmokeGrid`, `castsShadow` | `SmokeLightSuite` | a ball against the table of the Monte Carlo; a white cloud is not brighter than white ground; the shadow on the road, and none with the setting off |
-| lamps | `SmokeLampsSuite`; `LitSmokeSuite` of `prostor-engine` | cones and lamps in smoke against integrals; a wall and a roof darken what is behind them |
+| lamps | `SmokeLampsSuite`; `LitSmokeSuite` of `prostor-engine` | cones and lamps in smoke against integrals; the edge of a beam from 10 to 50 m above; a headlamp in smoke looks alike wherever it stands and is dark behind, `LampInSmokeSuite`; a wall and a roof darken what is behind them |
 | ways from elsewhere, `cabin` | `SmokeAlongSuite`, `SmokeCabinSuite`; `MirroredSmokeSuite` of `prostor-engine` | a mirror shows what a camera behind the glass does and nothing from behind the glass; a cabin is empty |
 | `SmokeColor` | `SmokeColorSuite` | blue that grains take is missing from the cloud, more from a deep one |
 | `Smoke`, `SmokeSettings`, `SmokePanel` | `SmokeAppSuite` of `prostor-engine`; `DriftSuite` | each setting changes the picture, and is taken back without a trace |

@@ -13,7 +13,7 @@ import scala.collection.immutable.ArraySeq
 object RayReflections extends SceneReflections {
   override def glsl(surfaceLight: GlslPiece, lens: GlslPiece): GlslPiece = {
     new GlslPiece("ray_reflections", ArraySeq.empty, GlslPiece.resource(RayReflections.getClass, "rays.glsl"), surfaceLight, lens, RayFrame.glsl, ViewGlsl.places, ViewGlsl.views, SceneGlsl.position, VertexPosition.glsl, VertexSurface.glsl, VertexColor.glsl, ObjectExtra.glsl,
-      RayThing.glsl)
+      SceneGlsl.shownSide, RayThing.glsl)
   }
 
   override val types: ArraySeq[MaterialType[?]] = ArraySeq(RayMaterial.materialType)

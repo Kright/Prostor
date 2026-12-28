@@ -97,9 +97,9 @@ HeightMap.around(half, cell)(height): HeightMap
 new HeightMap(x, z, cell, heights: ArrayView2dFlat[Double])
 hills.tiles(name, cells = 64): ArraySeq[Mesh]
 ```
-- **By a low sun the cells are seen in the shadows**: a triangle that is turned from the sun is dark up to its straight edge, though its normals are smooth. At 2° over the horizon and from 60 m, cells of 10 m show
-  their corners, of 5 m hardly; `islands` with 5 m draws 0.03 ms longer and starts 5 s later.
-- A ground of more than some km, by which vertices are 0.1 mm off, is made of parts that come and go: `docs/worlds.md`.
+- **By a low sun the cells are seen in the shadows**: a triangle turned from the sun is dark up to its straight edge. At 2° over the horizon and from 60 m, cells of 10 m show
+  their corners, of 5 m hardly; `islands` with 5 m: 0.03 ms, a start 5 s later.
+- A ground of some km and more, whose vertices would be 0.1 mm off, is of parts that come and go: `docs/worlds.md`.
 
 ## Materials
 ```scala signatures
@@ -113,8 +113,8 @@ MaterialSlot(name, numbers, maps)                              // a `MaterialTyp
 - **Colours are linear, Rec. 709**, `LinearColor.ofSrgb(r, g, b)` of a picker; **`emission` is in cd/m²**: 1 is black by day, a white screen has some 200, a lantern thousands. A share out of 0 to 1 is refused by its name. Of maps those of colour are sRGB, all others linear. Normal maps have +Y up;
   `surfaceMap` is occlusion R, roughness G, metallic B.
 - **`state`**: `Opaque`, which ignores `opacity` and alpha; `CutOut(threshold)`, leaves and fences; `Blended`, a decal or dust on a pane; `Marking(layer = 0)`.
-- **Glass is `transmission` above 0**, beside any `state`. A `doubleSided` pane has an outer side, its front, that mirrors the sky, and an inner one that does not, for a cabin is there. No tint in colour, no
-  refraction, no blur of what is behind.
+- **Glass is `transmission` above 0**, beside any `state`; what is behind is seen times `baseColor` and its map, by channel: (0.9, 0.3, 0.01) is amber. A `doubleSided` pane has an outer side,
+  its front, that mirrors the sky, and an inner one that does not: a cabin is there. No refraction, blur, coloured shadow.
 - **`diffuseRoughness`**, 0 to 1, is for a dry rough thing, asphalt, concrete, soil: brighter seen from where its light comes, as a road by one's own headlamps. A dry road is colour 0.08 and 0.9,
   a worn one 0.14 and 1 (measured, roughness 0.9); without it a road at 25 m is 5 to 7 times too dark. Seen under the sky alone it changes nothing. glTF does not know it: an import leaves 0, set it by `copy`.
   What lies on such a road needs it too: a white line with 0 is darker than the road by headlamps.

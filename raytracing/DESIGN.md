@@ -42,9 +42,17 @@ The stairs are seen in a picture enlarged three times, in crowns of trees above 
 ## 3. Structures
 Two levels: a bottom one for the triangles of a mesh, a top one of all things around.
 
-- **A bottom one for a version in use, from the buffers of the scene**, `RayBottoms`, of which `RayQueue` has what waits and `RayTable` the addresses that shaders read: vertices and indices are not copied. The GPU stamps the versions that instances ask for, the CPU hears of those that are missing when the loop
-  has waited for that frame, `VulkanFrames.await`, and not when the GPU is done with it: so each run builds the same in the same frame, on a card of any speed. A loop that waits for no frame gets no structures. Those of the far, coarse versions come
-  first, so everything is there soon, and until the asked version is built an instance takes the next coarser one, else a finer one.
+- **A bottom one for a version in use, from the buffers of the scene**, `RayBottoms`, of which `RayQueue` has what waits and `RayTable` the addresses that shaders read: vertices and indices are not copied. The GPU stamps the versions that are drawn or wanted, the CPU hears of those that are missing when the loop
+  has waited for that frame, `VulkanFrames.await`, and not when the GPU is done with it: so each run builds the same in the same frame, on a card of any speed. A loop that waits for no frame gets no structures. Those of few triangles come first, so everything is there soon.
+- **In every frame a ray meets each thing in the very version that is drawn.** `RayStructures` is the `ReadyVersions` of the scene (`scene/DESIGN.md`, "Versions that are ready"): `select` chooses among what is built, in one place for displays, shadows, mirrors and rays, and `gather`
+  takes `chosen` as it is. Building therefore stands in `select`, before the versions, and `follow` builds the top one alone. It holds at a load, on the way, after a structure was forgotten and with any budget.
+- **While nothing is there yet**, at the start or after 8 frames and more without rays, versions are chosen freely and all that is marked mirrors the sky, by the pipelines with rays, until the first structures are all built, or for 600 frames: half a world in a reflection
+  would flicker. `pending` is 1 at least until then: the street of `rays-day` 4 frames, 2500 things of the islands 12.
+- **A model that comes later** waits unseen, its placeholder in its place, until its structures are built (`ModelLoader`): a car of 200 meshes 12 frames, and its first picture is right. What `Scene.add` brings is seen at once and missing in reflections for some frames, never torn. So are the
+  parts of a streamed world, which come far away, and a version fixed by `fixVersion`, which the scene draws in the nearest one that is built.
+- **A thing none of whose versions is built** is drawn and in no reflection.
+- **The meshes of one thing change by and by after a jump**, a cut of the camera or another `pixels`: 25 a frame, and what lies close under a panel may come through it while one of both is still the finer. A body of 200 meshes over a lining 8 mm deeper, seen from 6.75 m after 2.3: 3256 pixels off by a tenth
+  in the first frame and 0 in the eleventh, where the stand-in had 79 003 and 9 frames. On the way it is not seen, for versions are asked for a tenth of the distance ahead. To change a whole model at once would need the readiness of all of its meshes in one place **(not tried)**.
 - **By a budget**: `trianglesAFrame` in the command list of the frame, then compaction when the size is known. A triangle takes the GPU 3.7 ns; a structure takes it 6 µs and the CPU 40 with its copy, for code that runs seldom stays cold in HotSpot (10 to 15 once it is hot).
   So a budget counts each as 5000 triangles more: 130 000 are 26 structures at most, 0.7 to 1.1 ms of the CPU and 0.5 of the GPU, and the 390 structures of the street, by that count, need 15 frames. At 1700, right for the GPU alone, the CPU had 3 to 4 ms in such a frame.
   All at once they take 3.6 to 4.1 ms of one frame of the GPU, in the street.
@@ -53,13 +61,14 @@ Two levels: a bottom one for the triangles of a mesh, a top one of all things ar
   On the Deck a triangle takes 104. They lie in blocks of 4 MB, not a buffer each.
 - **A version that is not there** (`scene/DESIGN.md`, section 3) has the structure of the one drawn in its place. When finer ones come, that one is no more theirs, or a ray would hit it for ever: they are asked for anew. What is given
   up goes at once; versions that stay keep theirs.
-- **Forgotten** after 600 calls of `follow` without a stamp, which are all read each 128th call, and when the mesh leaves the pool: another one may get its numbers of versions.
+- **Forgotten** after 600 selections without a stamp, which are all read each 128th call, and when the mesh leaves the pool: another one may get its numbers of versions.
 - **A list that is given up** has built nothing: what it built is asked for again, and what it copied is copied by the next one.
 - **The top one is built anew each frame**, on the GPU, from instances that a compute pass writes out of `chosen`, the versions that are chosen once for all displays (decision 14): all around the viewpoint within `metres`, those behind it too. 2000 instances take 0.15 ms and 7200 take 0.175:
   neither the radius nor leaving out what is small is worth a setting for speed; the radius is there for memory.
   Its size has to be known on the CPU, for NVIDIA has no `accelerationStructureIndirectBuild`: the most things of late times 1.25 plus 64, the rest inactive. Those that are something stand first, without holes (`vulkan/DESIGN.md`, "Structures for rays"). If more appear at once, the last are missing for three frames.
-  What is not built yet is counted too, or things would be missing when it is. A structure for every call of `follow`, so two viewpoints have two; all of them share the bottom ones and the budget.
-- In the middle of a switch a ray meets the version that holds the greater part of the samples (decision 19).
+  What a switch makes two of is counted twice. A structure for every call of `follow`, so two viewpoints have two; all of them share the bottom ones and the budget.
+- **In the middle of a switch both versions are in it**, told apart by the mask of the instance: a ray from a fragment of the finer one (`shownSide`) meets the finer, one from the coarser the coarser, and every other ray, bit 1, the one that holds the greater part of the samples
+  (decision 19). With one version for all, the side whose own surface lay under the other mirrored itself: a panelled body in a band of 0.3 had 30 784 pixels off by a tenth, where the switch itself, without rays, has 136; now 412.
 - **Live meshes and those with bones** are refitted in their place in each frame whose list writes their vertices (`PooledMesh.vertexChanges`), all of them, whatever the budget: a structure of the pose of before is wrong. The plan was to build them
   anew; a refit is four times cheaper, and rays go through it as fast after a tube of 100 bones was curled from straight by 3 rad (4080, 2026-12-24): of 142 000 triangles 0.11 ms against 0.46, a million rays 0.050 ms against 0.049; of 5000
   0.08 against 0.21. Several in one bracket go side by side. They are never copied into smaller ones, so take 63 bytes a triangle for 32.
@@ -111,7 +120,7 @@ Measured before a mirror by rays lost its highlights of lamps, which take time a
 - With rays on, bodies of cars in a camera's picture have their rays too: the call is one, and the pixels are those of the picture.
 
 ## 6. Glass in a reflection
-A pane is a hit that adds its own light, the sky it reflects among it, tints what is behind, and **lets the same ray go on: there is no second ray for what the pane reflects**. It costs 0.1 ms from the seat and 0.0 to 0.15 from outside. Without it a car in a mirror
+A pane is a hit that adds its own light, the sky it reflects among it, tints what is behind channel by channel, and **lets the same ray go on: there is no second ray for what the pane reflects**. It costs 0.1 ms from the seat and 0.0 to 0.15 from outside. Without it a car in a mirror
 has no windows, and the mirror by a camera beside it has them. A setting, on by default, takes glass out: one flag of an instance.
 
 ## 7. What other modules have for it
@@ -130,6 +139,9 @@ A program without `hasRays` takes no longer than before: `street`, `cabin-three`
   for rays is refused by the name of what is missing (`RayRefusalSuite`). llvmpipe has ray queries too (Mesa 25.2.8), so the suites run on two devices.
 - **Bottom ones**, `RayBottomsSuite`: no frame builds over the budget; every version that is asked for is there after as many frames as the budget says; what is not asked for is freed; the bytes are those of `bytes`. Live meshes and those with bones are met where they are now, refitted once
   for a change, in their place, again if the list was given up.
+- **The version that is drawn**, `ReadyVersionsSuite`: in every frame of a load, of a drive past cars, of a budget of one structure a frame and of rays that are turned on, the versions of the top structure are those of `chosen`. `PanelledPaintSuite`: a body of panels does not mirror
+  itself, in the first frame it is seen in, at a change of version and in the middle of a switch.
+- **Maps of shadows**, `PanelledShadowsSuite`: a body put before the eye, or an eye before a body, has in each frame the shadows that maps drawn anew give. `ToldVersionsSuite`: what a map is told of is all that is drawn in another version while the eye stands, and nothing for what is built ahead.
 - **The top one**, `SceneRaysSuite`: a thing behind the viewer is in it, in the version of the displays; more things than the frame before are there after three frames; `chosen` of two viewpoints give two lists.
 - **The light at a hit**, `RayMirrorSuite`: a flat `MirrorMaterial` by 16 rays is within 3 of 255 of the world drawn from behind the glass, in the median pixel, by day with shadows, at night with lamps and in fog, a tree with holes in it; a lens in a mirror gives the light of its lamp within a tenth, by 1 ray and by 16.
 - **Switched off**, `RayReflectionsSuite`: the picture is the same bits. There too: a flat side whose picture moves by a tenth of a pixel a frame changes along the mirrored edge alone. `SceneReflectionsSuite` of `prostor-scene`: the back of a pane is drawn by a pipeline that cannot trace; a mirror
@@ -147,6 +159,9 @@ A program without `hasRays` takes no longer than before: `street`, `cabin-three`
 - `PREFER_FAST_BUILD` for the top structure: 0.007 ms faster to build, 0.4 slower to trace in the wood.
 - A structure of all LODs of a mesh, or of all meshes at the start: 402 MB and a frame of 170 ms in a car simulator.
 - `surface` functions of all types at a hit: section 2.
+- An instance that stands in another version than the one drawn, until that is built: for 10 frames paint mirrored the thing it lies on, 89 204 torn pixels of a panelled body that went coarser, 34 252 of a helmet that came. The sky in place of one's own surface, or a ray that leaves out
+  its own instance: the shadows and the mirrors would still be of another version, and one's own mirror on the door is lost.
+- The coarsest versions of a model at once, in the frame it comes: 3 to 8 ms of the CPU for 200 meshes.
 - A ray tracing pipeline with its table of shaders, a pass of reflections after the opaque one: a second way for pixels to be shaded, and MSAA would have to be put together by hand.
 
 ## 10. Sources

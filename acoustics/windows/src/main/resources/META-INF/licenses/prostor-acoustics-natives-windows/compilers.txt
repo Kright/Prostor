@@ -1,0 +1,5 @@
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+binutils-mingw-w64-ucrt64	2.44-3+12+b1
+cmake	3.31.6-2
+g++-mingw-w64-ucrt64	14.2.0-19+27+b1
+mingw-w64-ucrt64-dev	12.0.0-5

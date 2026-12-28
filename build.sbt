@@ -94,35 +94,61 @@ lazy val programSettings = Seq(
 )
 
 // of a program in `examples`: read, run and copied, not published
-lazy val exampleSettings = commonSettings ++ programSettings :+ (publish / skip := true)
+lazy val exampleSettings = commonSettings ++ programSettings ++ Seq(
+  publish / skip := true,
+  // nobody's loudspeakers belong to a suite
+  Test / envVars += "SDL_AUDIO_DRIVER" -> "dummy",
+)
 
-// A jar with our build of libktx, no code: ktx/README.md, natives/DESIGN.md. Its licences are those of what is inside, by ktx/LICENCES.md.
-def ktxNatives(system: String, licencesOfSystem: List[(String, URL)] = Nil): Seq[Setting[?]] = {
-  val licences = file("ktx/LICENCES.md") -> s"META-INF/licenses/prostor-ktx-natives-$system/LICENCES.md"
+// A jar with a library of others that we build, no code. Its licences are those of what is inside, by the page `licences`.
+//
+// @param artifact without its `-linux` or `-windows`
+// @param readme   says that it is no release of its authors, and where the source is
+def ownNatives(system: String, artifact: String, readme: File, licences: File): Seq[Setting[?]] = {
+  val licencesInJar = licences -> s"META-INF/licenses/$artifact-$system/LICENCES.md"
   // Central asks for a jar of sources and one of documentation; there is nothing for them here but a word on where the source is
-  val words = Seq(file("ktx/README.md") -> "README.md", licences)
+  val words = Seq(readme -> "README.md", licencesInJar)
   Seq(
-    moduleName := s"prostor-ktx-natives-$system",
-    name := s"Unofficial build of KTX-Software for Prostor, ${system.capitalize}",
-    description := s"libktx for ${system.capitalize} x86-64, an unofficial build of KTX-Software by Khronos, made for the graphics engine Prostor and not by Khronos: " +
-      "without the ETC decoder of Ericsson, of the tag v5.0.0-rc2, commit 16059fa93d834242a0aaed9bb54952d76b143fac. Its version is that of Prostor.",
-    licenses := List(
-      "Apache-2.0" -> url("https://www.apache.org/licenses/LICENSE-2.0"),
-      "MIT" -> url("https://opensource.org/license/mit"),
-      "BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause"),
-      "BSD-1-Clause" -> url("https://opensource.org/license/bsd-1-clause"),
-      "Unlicense" -> url("https://unlicense.org"),
-      "GPL-3.0-or-later WITH GCC-exception-3.1" -> url("https://www.gnu.org/licenses/gcc-exception-3.1.html"),
-    ) ++ licencesOfSystem,
+    moduleName := s"$artifact-$system",
     crossPaths := false,
     autoScalaLibrary := false,
     // suites get the very jar that is published
     exportJars := true,
-    Compile / packageBin / mappings += licences,
+    Compile / packageBin / mappings += licencesInJar,
     Compile / packageSrc / mappings := words,
     Compile / packageDoc / mappings := words,
   )
 }
+
+val ofGcc = List("GPL-3.0-or-later WITH GCC-exception-3.1" -> url("https://www.gnu.org/licenses/gcc-exception-3.1.html"))
+val ofMinGW = List("ZPL-2.1" -> url("https://opensource.org/license/zpl-2-1"))
+
+// ktx/README.md, natives/DESIGN.md
+def ktxNatives(system: String, licencesOfSystem: List[(String, URL)] = Nil): Seq[Setting[?]] = ownNatives(system, "prostor-ktx-natives", file("ktx/README.md"), file("ktx/LICENCES.md")) ++ Seq(
+  name := s"Unofficial build of KTX-Software for Prostor, ${system.capitalize}",
+  description := s"libktx for ${system.capitalize} x86-64, an unofficial build of KTX-Software by Khronos, made for the graphics engine Prostor and not by Khronos: " +
+    "without the ETC decoder of Ericsson, of the tag v5.0.0-rc2, commit 16059fa93d834242a0aaed9bb54952d76b143fac. Its version is that of Prostor.",
+  licenses := List(
+    "Apache-2.0" -> url("https://www.apache.org/licenses/LICENSE-2.0"),
+    "MIT" -> url("https://opensource.org/license/mit"),
+    "BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause"),
+    "BSD-1-Clause" -> url("https://opensource.org/license/bsd-1-clause"),
+    "Unlicense" -> url("https://unlicense.org"),
+  ) ++ ofGcc ++ licencesOfSystem,
+)
+
+// acoustics/NATIVES.md, acoustics/DESIGN.md
+def acousticsNatives(system: String, licencesOfSystem: List[(String, URL)] = Nil): Seq[Setting[?]] =
+  ownNatives(system, "prostor-acoustics-natives", file("acoustics/NATIVES.md"), file("acoustics/LICENCES.md")) ++ Seq(
+    name := s"Unofficial build of Steam Audio for Prostor, ${system.capitalize}",
+    description := s"phonon for ${system.capitalize} x86-64, an unofficial and changed build of Steam Audio by Valve, made for the graphics engine Prostor and not by Valve: " +
+      "without parts of Intel and MySOFA, of the tag v4.8.1, commit 0da18255cca520771f363ee01f100572b39a308e. Its version is that of Prostor.",
+    licenses := List(
+      "Apache-2.0" -> url("https://www.apache.org/licenses/LICENSE-2.0"),
+      "BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause"),
+      "LicenseRef-CIPIC" -> url("https://github.com/ValveSoftware/steam-audio/blob/v4.8.1/core/THIRDPARTY.md#cipic-hrtf-database"),
+    ) ++ ofGcc ++ licencesOfSystem,
+  )
 
 // The suites of a module, in turn in each of `jvms` that run side by side, one if it says nothing; how many run at once in all modules together is limited above.
 // More groups than run at once, so that a JVM with two long suites is not waited for; 12 for `engine` are no faster than 5. Suites of windows that are seen
@@ -158,7 +184,7 @@ lazy val root = (project in file("."))
       Seq(file)
     }.taskValue,
   )
-  .aggregate(natives, ktxLinux, ktxWindows, vulkan, glfw, glsl, imgui, inspector, model, gltf, scenefile, importer, view, tone, text, sky, stars, smoke, scene, light, raytracing, tracks, loading, engine, monitors, remote, islands, street, drift, viewer, yard, small, editor, bench)
+  .aggregate(natives, ktxLinux, ktxWindows, vulkan, glfw, glsl, imgui, inspector, model, gltf, scenefile, importer, view, tone, text, sky, stars, sound, voices, acousticsLinux, acousticsWindows, acoustics, smoke, scene, light, raytracing, tracks, loading, engine, monitors, remote, nature, sounds, islands, landscape, street, town, drift, viewer, yard, small, editor, bench)
 
 lazy val natives = project
   .settings(commonSettings)
@@ -174,7 +200,7 @@ lazy val ktxLinux = (project in file("ktx/linux"))
   .settings(ktxNatives("linux"))
 
 lazy val ktxWindows = (project in file("ktx/windows"))
-  .settings(ktxNatives("windows", licencesOfSystem = List("ZPL-2.1" -> url("https://opensource.org/license/zpl-2-1"))))
+  .settings(ktxNatives("windows", licencesOfSystem = ofMinGW))
 
 lazy val vulkan = project
   .settings(commonSettings)
@@ -321,6 +347,44 @@ lazy val sky = project
   )
   .dependsOn(view % "compile;test->testkit", tone % Test)
 
+lazy val sound = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-sound",
+    description := "Things that sound at their places: clips, streams, computed voices, buses with effects, Doppler, two speakers, and the sound card by SDL.",
+    libraryDependencies ++= Seq("lwjgl-sdl", "lwjgl-stb").flatMap(lwjgl),
+    libraryDependencies ++= Seq("pga3d", "util").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    // nobody's loudspeakers belong to a suite; those that open a device name this driver themselves too, for an IDE does not read this
+    Test / envVars += "SDL_AUDIO_DRIVER" -> "dummy",
+  )
+  .dependsOn(natives, vulkan % "test->testkit")
+
+lazy val voices = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-voices",
+    description := "Engines, tyres, propellers and the wind for the sound of Prostor, computed and not recorded, each by numbers that change while it plays.",
+    libraryDependencies ++= Seq("pga3d", "mathutil").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    Test / envVars += "SDL_AUDIO_DRIVER" -> "dummy",
+  )
+  .dependsOn(sound % "compile;test->testkit", vulkan % "test->testkit")
+
+lazy val acousticsLinux = (project in file("acoustics/linux"))
+  .settings(acousticsNatives("linux"))
+
+lazy val acousticsWindows = (project in file("acoustics/windows"))
+  .settings(acousticsNatives("windows", licencesOfSystem = ofMinGW))
+
+lazy val acoustics = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-acoustics",
+    description := "A head for the sound of Prostor, by which ears tell ahead from behind and above from below, and walls that cast shadows and echoes, by Steam Audio.",
+    libraryDependencies ++= Seq("pga3d", "pga3dgeom", "flatarray", "util").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    Test / envVars += "SDL_AUDIO_DRIVER" -> "dummy",
+  )
+  .dependsOn(natives, acousticsLinux, acousticsWindows, model, sound % "compile;test->testkit", vulkan % "test->testkit")
+
 // data alone; its tests hold the tool that makes them anew
 lazy val stars = project
   .settings(commonSettings)
@@ -412,6 +476,16 @@ lazy val remote = project
   )
   .dependsOn(engine % "compile;test->testkit")
 
+lazy val nature = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-nature",
+    description := "Land by a function of a place, drawn to the horizon by Prostor: hills, islands, kinds of ground, roads, grass, woods, stones, water.",
+    libraryDependencies ++= Seq("pga3d", "flatarray", "mathutil", "util").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    suitesIn(jvms = 3),
+  )
+  .dependsOn(engine % "compile;test->testkit")
+
 // `sbt islands/run`, `sbt "drift/run 20.5"`: examples/README.md
 lazy val islands = (project in file("examples/islands"))
   .settings(exampleSettings)
@@ -420,16 +494,31 @@ lazy val islands = (project in file("examples/islands"))
     libraryDependencies ++= Seq("physics1d", "pga3dphysics").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
     suitesIn(jvms = 2),
   )
-  .dependsOn(engine % "compile;test->testkit", stars)
+  .dependsOn(engine % "compile;test->testkit", nature, stars, sounds, voices)
 
-// no program: the town of `drift`, and in `src/testkit` a car made in code and a street that repeats, which `bench` draws too
+lazy val landscape = (project in file("examples/landscape"))
+  .settings(exampleSettings)
+  // its camera by a gamepad
+  .dependsOn(engine % "compile;test->testkit", nature, islands)
+
+// no program: what `drift` and `islands` have in common: sound for a player and for the ear, a gamepad, the list of keys
+lazy val sounds = (project in file("examples/sounds"))
+  .settings(exampleSettings)
+  .dependsOn(engine, sound, acoustics, voices)
+
+// no program: a plain street, and in `src/testkit` a car made in code and a street that repeats, which `bench` draws too
 lazy val street = (project in file("examples/street"))
   .settings(exampleSettings)
   .dependsOn(light % "compile;test->testkit", loading, raytracing % "testkit", stars, engine % "testkit;test->testkit")
 
+// no program: the old town that `drift` goes through
+lazy val town = (project in file("examples/town"))
+  .settings(exampleSettings)
+  .dependsOn(engine % "compile;test->testkit")
+
 lazy val drift = (project in file("examples/drift"))
   .settings(exampleSettings)
-  .dependsOn(street % "compile;test->testkit", engine % "compile;test->testkit", tracks)
+  .dependsOn(town, street % "compile;test->testkit", engine % "compile;test->testkit", tracks, sounds, voices)
 
 lazy val viewer = (project in file("examples/viewer"))
   .settings(exampleSettings)
@@ -445,10 +534,10 @@ lazy val small = (project in file("examples/small"))
   .settings(
     Compile / run / mainClass := Some("me.kright.prostor.examples.hello"),
   )
-  .dependsOn(engine % "compile;test->testkit", islands % Test, remote % Test, stars % Test, tracks % Test)
+  .dependsOn(engine % "compile;test->testkit", sound, acoustics, islands % Test, nature % Test, remote % Test, stars % Test, tracks % Test, voices % Test)
 
 // `sbt hello`, `sbt "evening .tools/models/Lantern"`
-Seq("hello", "evening", "spheres", "spheresByHand", "gallery", "handles", "screens")
+Seq("hello", "evening", "spheres", "spheresByHand", "gallery", "handles", "screens", "bell", "siren", "headphones", "walls")
   .flatMap(name => addCommandAlias(name, s"small/runMain me.kright.prostor.examples.$name"))
 
 lazy val editor = (project in file("examples/editor"))
@@ -470,4 +559,4 @@ lazy val bench = project
     name := "prostor-bench",
     publish / skip := true,
   )
-  .dependsOn(small, street % "compile->compile,testkit;runtime->runtime", islands, tracks, scene % "compile->testkit", importer % "compile->testkit", light)
+  .dependsOn(small, street % "compile->compile,testkit;runtime->runtime", islands, nature, tracks, scene % "compile->testkit", importer % "compile->testkit", light)

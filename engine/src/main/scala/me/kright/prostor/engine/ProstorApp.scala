@@ -83,7 +83,7 @@ final class ProstorApp(val title: String,
                        hasMeshlets: Boolean = false,
                        shaders: ArraySeq[GlslReplacement] = ArraySeq.empty,
                        compiling: ShaderCompiling = ShaderCompiling.WhenNeeded,
-                       executor: Executor = ForkJoinPool.commonPool,
+                       val executor: Executor = ForkJoinPool.commonPool,
                        placeholder: Model | Null = ModelLoader.magentaBox,
                        cache: Path | Null = UserFolders.ofEngine.cache,
                        cacheBytes: Long = ModelCache.defaultBytes,
@@ -800,14 +800,12 @@ final class ProstorApp(val title: String,
   private[engine] def drawSolid(list: VulkanCommandList, viewpoint: Viewpoint, picture: HdrPicture, maps: LightMaps, exposure: Double): SceneDraws = {
     environments.expose(white = 1 / exposure)
     scene.cullsMeshlets = drawnSettings.cullsMeshlets
+    val rays = madeRays
+    if (rays != null) rays.settings = drawnSettings.rays
     val seen = scene.select(list, viewpoint)
     val light = lighting.draw(list, seen, maps)
     environments.drawLit(list, light.address)
-    val rays = madeRays
-    if (rays != null) {
-      rays.settings = drawnSettings.rays
-      rays.follow(list, seen)
-    }
+    if (rays != null) rays.follow(list, seen)
     scene.mirrors.draw(list, seen, picture, light)(lighting.drawFar(list, _))
     scene.skipsCovered = drawnSettings.skipsCovered
     val draws = scene.prepass(list, seen, picture)

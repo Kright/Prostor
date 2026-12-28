@@ -7,7 +7,6 @@ import scala.collection.immutable.ArraySeq
 
 /** What an instance says of a thing that a ray has met: in the custom index the number of the object, in the offset the bits here. */
 private[raytracing] object RayThing {
-  /** of the version that the ray has met, not of the one that is drawn */
   val version: PackedBits = PackedBits("the version of a thing for rays", shift = 0, count = 20)
   val wideIndices: PackedBits = PackedBits("indices of 32 bits", shift = 20, count = 1)
   val cutOut: PackedBits = PackedBits("a cut-out", shift = 21, count = 1)
@@ -34,10 +33,14 @@ private[raytracing] object RayThing {
 
   val glsl: GlslPiece = new GlslPiece("ray_thing", ArraySeq.empty,
     s"""// gives: int rayVersionOf(int thing); bool hasWideIndices(int thing); bool isRayCutOut(int thing); bool isRayGlass(int thing)
+       |// gives: uint rayMaskOf(int side)
        |// thing: rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT
        |int rayVersionOf(int thing) { return ${version.glsl("thing")}; }
        |bool hasWideIndices(int thing) { return ${wideIndices.glsl("thing")} != 0; }
        |bool isRayCutOut(int thing) { return ${cutOut.glsl("thing")} != 0; }
        |bool isRayGlass(int thing) { return ${glass.glsl("thing")} != 0; }
+       |// Of a query, for the version of `shownSide` of whatever is in the middle of a switch: a ray from one of two versions would soon meet the other one, which lies as near as they
+       |// differ. sideOfWhole: that which holds the most samples.
+       |uint rayMaskOf(int side) { return 1u << side; }
        |""".stripMargin)
 }

@@ -11,3 +11,9 @@ final case class CloudsDetail(side: Int = 2048, steps: Int = 64, seconds: Double
   require(side >= 256 && side <= 4096 && side % 256 == 0 && steps > 0 && seconds > 0 && nearTexel >= 0.001 && nearTexel <= 0.1,
     s"$this: a side of 256 to 4096 by steps of 256, a nearTexel of 0.001 to 0.1")
 }
+
+
+object CloudsDetail {
+  /** for a weak card, a third of the time and a quarter of the memory; clouds are a little softer */
+  val light: CloudsDetail = CloudsDetail(side = 1024, seconds = 1, nearTexel = 0.0068)
+}

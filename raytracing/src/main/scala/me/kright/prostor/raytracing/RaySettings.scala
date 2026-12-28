@@ -10,8 +10,8 @@ package me.kright.prostor.raytracing
  * @param metres     from the viewpoint to the sphere of a thing: what is farther no ray meets
  * @param mostRoughness what is rougher mirrors the sky: a ray is sharp
  * @param leastShare what mirrors less of the light than this mirrors the sky
- * @param trianglesAFrame Structures of meshes built in one frame, in triangles; each costs 5000 more than it has. What waits for its turn is seen in another
- *                   version, if there is one. */
+ * @param trianglesAFrame Structures of meshes built in one frame, in triangles; each costs 5000 more than it has. Until that of its next
+ *                   version is built a thing is drawn in the one it has. */
 final case class RaySettings(perPixel: Int = 1,
                              turns: Int = 3,
                              hasGlass: Boolean = true,

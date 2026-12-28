@@ -3,6 +3,7 @@ package me.kright.prostor.examples.drift
 import me.kright.gametools.pga3d.Pga3dVector
 import me.kright.prostor.engine.*
 import me.kright.prostor.examples.street.Vienna
+import me.kright.prostor.examples.town.Town
 import me.kright.prostor.view.{DisplayArea, Displays}
 import me.kright.prostor.model.Placement
 import me.kright.prostor.sky.Clouds
@@ -28,7 +29,7 @@ class SceneShotOfDriftSuite extends ExampleTests {
       }
     })
     val smoke = new Smoke(Vienna.sky(hour = 20.5, clouds))
-    Using.resource(exampleApp(card, run, smoke)) { app =>
+    Using.resource(exampleApp(card, run, smoke, Town.types)) { app =>
       driving = Some(app)
       playDrift(app, smoke, Roadster.file().nn, start = DriftView.seat)
     }

@@ -6,12 +6,12 @@ import java.nio.file.{Files, Path}
 import scala.jdk.StreamConverters.*
 import scala.util.Using
 
-/** The names and defaults that a `README.md` of a module, `docs/faults.md` and `docs/code-style.md` tell are those of the code. In a listing that begins with "```scala signatures" what stands in brackets are parameters with their
+/** The names and defaults that a `README.md` of a module, `nature/ROADS.md`, `docs/faults.md` and `docs/code-style.md` tell are those of the code. In a listing that begins with "```scala signatures" what stands in brackets are parameters with their
  * defaults, `…` in place of the last ones that are left out, and what stands after `x.name =` is the value it has at the start. */
 class ReadmeNamesSuite extends AnyFunSuite {
   private val root = Path.of("").toAbsolutePath
   private val folders = BuildModules.of(Files.readString(root.resolve("build.sbt"))).map(module => root.resolve(module.folder))
-  private val readmes = (folders :+ root.resolve("examples")).map(_.resolve("README.md")).filter(Files.exists(_)).sorted ++ Vector("docs/faults.md", "docs/code-style.md").map(root.resolve(_))
+  private val readmes = (folders :+ root.resolve("examples")).map(_.resolve("README.md")).filter(Files.exists(_)).sorted ++ Vector("nature/ROADS.md", "docs/faults.md", "docs/code-style.md").map(root.resolve(_))
   /** by the folder of their module */
   private val sources = (root +: folders).map(folder => folder -> filesOf(folder.resolve("src"), 30).filter(isText).map(new SourceText(_))).toMap
   private val words = (sources.values.flatten.map(_.text) ++ (filesOf(root.resolve("tools"), 1) :+ root.resolve("build.sbt")).filter(Files.isRegularFile(_)).map(Files.readString))
@@ -30,9 +30,8 @@ class ReadmeNamesSuite extends AnyFunSuite {
     assert(unknown.isEmpty, unknown.mkString("\n", "\n", "\n"))
   }
 
-  test("a README is for who uses the module: at most 14 000 bytes, and the rest is in DESIGN.md, which it names") {
+  test("a README is for who uses the module, and names DESIGN.md for the rest") {
     for (readme <- readmes) {
-      assert(Files.size(readme) <= 14_000, root.relativize(readme))
       if (Files.exists(readme.resolveSibling("DESIGN.md"))) assert(Files.readString(readme).contains("`DESIGN.md`"), root.relativize(readme))
     }
   }

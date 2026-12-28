@@ -50,7 +50,7 @@ final class ReferenceLight(environment: PlainEnvironment) {
       val bySky = withoutBase(ReferenceBrdf.reflectedSky(_, surface.metallic, ofEye, ofMeans, mirrored, illuminance, surface.specular), color) +
         through * ReferenceBrdf.throughFacets(ofEye, ofMeans, surface.specular) * sky(of, -surface.normal.y * 2 / 3)
       val byLights = environment.lights.map(light => lux(light) * (withoutBase(ofLight(light, _), color) + fromBehind(light, through))).sum
-      surface.opacity * (bySky * surface.occlusion + byLights + ofColor(surface.emission)) + shareBehind(surface, ofEye, ofMeans) * of(behind)
+      surface.opacity * (bySky * surface.occlusion + byLights + ofColor(surface.emission)) + shareBehind(surface, ofColor(surface.color), ofEye, ofMeans) * of(behind)
     }
 
     Radiance(channel(_.r, _.illuminance.r, _.r), channel(_.g, _.illuminance.g, _.g), channel(_.b, _.illuminance.b, _.b))
@@ -58,9 +58,8 @@ final class ReferenceLight(environment: PlainEnvironment) {
 
   def background(direction: Pga3dVector): Radiance = Radiance(sky(_.r, direction.y), sky(_.g, direction.y), sky(_.b, direction.y))
 
-  private def shareBehind(surface: SeenSurface, ofEye: FacetShares, means: FacetShares): Double = {
-    val mean = (surface.color.r + surface.color.g + surface.color.b) / 3
-    1 - surface.opacity * (1 - surface.transmission * mean * ReferenceBrdf.throughFacets(ofEye, means, surface.specular))
+  private def shareBehind(surface: SeenSurface, color: Double, ofEye: FacetShares, means: FacetShares): Double = {
+    1 - surface.opacity * (1 - surface.transmission * color * ReferenceBrdf.throughFacets(ofEye, means, surface.specular))
   }
 
   private def sky(of: Radiance => Double, height: Double): Double = {

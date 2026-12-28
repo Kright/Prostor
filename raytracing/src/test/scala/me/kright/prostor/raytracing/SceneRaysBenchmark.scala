@@ -13,7 +13,7 @@ import java.lang.foreign.Arena
 import scala.collection.immutable.ArraySeq
 import scala.util.Random
 
-/** What [[SceneRays.follow]] takes of the CPU and of the GPU while it builds and when nothing is left to build, without validation. The argument is a
+/** What a `select` with rays and [[SceneRays.follow]] take of the CPU, and rays of the GPU, while structures are built and when nothing is left to build, without validation. The argument is a
  * part of the name of a device. */
 object SceneRaysBenchmark {
   private val frames = 3000
@@ -46,15 +46,14 @@ object SceneRaysBenchmark {
     for (i <- 0 until frames) {
       var taken = 0L
       val list = device.queue.record("bench") { list =>
-        val seen = scene.select(list, viewpoints(i % viewpoints.size))
         val begun = System.nanoTime()
-        rays.follow(list, seen)
+        rays.follow(list, scene.select(list, viewpoints(i % viewpoints.size)))
         taken = System.nanoTime() - begun
       }
       device.queue.submit(list).await()
       device.queue.flush()
       val rows = 0 until list.record.rowCount
-      def gpuNs(label: String): Long = rows.find(list.record.labelOf(_) == label).fold(0L)(list.record.gpuNsOf(_))
+      def gpuNs(label: String): Long = rows.filter(list.record.labelOf(_) == label).map(list.record.gpuNsOf(_)).sum
       val isBuilding = gpuNs("rays/bottoms") > 0 || gpuNs("rays/copies") > 0
       if (isBuilding || i > frames / 2) (if (isBuilding) building else quiet).add(taken, gpuNs("rays"))
     }

@@ -1,5 +1,7 @@
 package me.kright.prostor.examples.islands
 
+import me.kright.prostor.nature.Noise
+
 import me.kright.gametools.mathutil.SrgbCurve
 
 /** Linear, and its text is GLSL. */

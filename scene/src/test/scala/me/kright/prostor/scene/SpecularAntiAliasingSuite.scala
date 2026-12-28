@@ -45,7 +45,7 @@ class SpecularAntiAliasingSuite extends MaterialSuite {
     val without = new RewritingCompiler(glsl, "widenedRoughness(s.roughness, dFdx(at.normal), dFdy(at.normal))", "s.roughness")
     val still = watched(glsl, bumps, material)
     val bare = watched(without, bumps, material)
-    assert(without.rewritten == 5)
+    assert(without.rewritten == 6)
     val fine = watched(without, bumps, material, finer = 8)
     info(f"a pixel is off its mean by ${still.flicker}%.2f, without the widening by ${bare.flicker}%.2f; ${still.nits / fine.nits}%.2f as bright as from near")
     assert(still.flicker < 0.4 && still.flicker < bare.flicker / 8)

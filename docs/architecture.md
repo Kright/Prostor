@@ -1,7 +1,7 @@
 # Architecture
 
 The design the code follows: when the two differ, one of them is a bug. Why it is so:
-`decisions.md`. The editor: `editor.md`; large worlds, and what of them is built: `worlds.md`, 9.
+`decisions.md`. The editor: `editor.md`; large worlds, and what of them is built: `worlds.md`, 9; what sound has not yet: `sound.md`; what of a land is not built: `nature.md`.
 
 ## What must come out
 
@@ -19,13 +19,18 @@ sbt, `me.kright` % `prostor-<name>`, packages `me.kright.prostor.<name>` (`impor
 | Module | What it is | Stands on |
 |---|---|---|
 | `prostor-remote` | optional: an agent asks a running program what it draws and why, by MCP over localhost | `engine` |
-| `prostor-engine` | the short way for a game: windows, loop, time, input, displays, a run without a window, the scene, its lamps and shadows, a sky | all below but `tracks` and `stars` |
+| `prostor-acoustics` | optional: a head for `prostor-sound`, so that headphones tell ahead from behind and above from below, and walls that hide sounds and echo, by Steam Audio. No Vulkan, no scene | `sound`, `model`, `natives`, `acoustics-natives-linux`, `acoustics-natives-windows` |
+| `prostor-acoustics-natives-linux`, `prostor-acoustics-natives-windows` | our build of Steam Audio, a file each and no code, as that of libktx | nothing |
+| `prostor-nature` | optional: land as a function of a place, its ground drawn to the horizon, kinds of ground, roads, grass, woods, stones and water | `engine` |
+| `prostor-engine` | the short way for a game: windows, loop, time, input, displays, a run without a window, the scene, its lamps and shadows, a sky | all below but `tracks`, `sound`, `voices` and `stars` |
 | `prostor-monitors` | three monitors in a row: which of a desk they are, a window over them, how they stand before a player and what is seen through each; the panel to tell it. Without `engine` too | `view`, `glfw` |
 | `prostor-loading` | models and worlds that come into a scene beside a loop: a model as fine as is needed, a world larger than the memory | `scene`, `import`, `gltf` |
 | `prostor-scenefile` | what stands where: an immutable value and its file, a line of JSON a thing, with undo. No Vulkan | `model` |
 | `prostor-light` | shadows of the sun, lamps with shadows, far lamps, precise boxes | `scene` |
 | `prostor-scene` | retained scene: objects, materials, culling, LOD, mirrors; an opening for the light | `view`, `model` |
 | `prostor-tracks` | optional: tracks of tyres on the ground of a scene | `scene` |
+| `prostor-sound` | optional: things that sound at their places, with Doppler and air, computed voices, music, buses, and the sound card. Nothing of ours needs it. No Vulkan, no scene | `natives`, LWJGL, KrightGameTools |
+| `prostor-voices` | optional: engines, gears, tyres, propellers and the wind for `prostor-sound`, computed by numbers that a game sets, in a running program too | `sound` |
 | `prostor-stars` | optional: the stars of the real sky and the face of the moon as plain data, for `prostor-sky` or anybody | `sky` |
 | `prostor-sky` | atmosphere, sun, moon, clouds far and near; where they, the planets and the stars stand by place and time; one source of an `Environment` | `view` |
 | `prostor-smoke` | smoke, dust and steam from sources, as a part of the air of another `Environment` | `view` |
@@ -44,7 +49,7 @@ sbt, `me.kright` % `prostor-<name>`, packages `me.kright.prostor.<name>` (`impor
 | `prostor-raytracing` | optional: mirror-like reflections | `scene` |
 | the programs in `examples`; `bench` | not published; `bench` tells what a change does to pictures and times | |
 
-- **What is published is the engine alone, the modules of this table**, and `PublishedModulesSuite` has their list: what is in a public repository cannot be taken back. No pom names a library of tests, no jar has them; `tools/check-release` looks through a release before it goes.
+- **What is published is the engine alone, the modules of this table**, and `PublishedModulesSuite` has their list: what is in a public repository cannot be taken back. No pom names a library of tests, no jar has them; `tools/check-release` looks through a release before it goes. Beside it a release on GitHub has demos to download, with a Java: `tools/demos`.
 - **Versions**: `0.1.1` is one that `0.1.0` may be replaced by, `0.2.0` is not (`versionScheme`, early-semver). sbt stops a program whose libraries want both.
 - `scene`, `sky` and `tone` are siblings: none needs another, `engine` joins them. A scene indoors carries no atmosphere.
 - `Environment` is what a scene asks of a sky: radiance by direction, ambient light, directional lights, the air at a distance as a
@@ -52,12 +57,12 @@ sbt, `me.kright` % `prostor-<name>`, packages `me.kright.prostor.<name>` (`impor
 - Smoke is an `Environment` around another one, so whatever asks for the air sees it: opaque things, glass, the sky, far lamps.
 - An environment names the one `below` it, and whoever draws the frame has an `EnvironmentStack` of them all: each gets the exposure, the lamps and the moment for its stars there. So the app knows none by class, and one of a
   program between them loses nothing.
-- `prostor-model` lets sound and picture share a world without knowing each other. The engine itself has no sound.
+- `prostor-model` lets sound and picture share a world without knowing each other. The engine itself has no sound: `prostor-sound` is beside it, `prostor-acoustics` and `prostor-voices` upon that.
 - A module has three folders of code: `<module>/src/main`; `<module>/src/test`, its suites; `<module>/src/testkit`, what its suites share with those of other modules
   (test cameras and scenes, suites with a device to inherit from). A module that stands on it takes `test->testkit`, or `testkit->testkit` for helpers of its own; nobody takes `test->test`,
   for then its compiler waits for all the suites below. No suite is run from `<module>/src/testkit`. `project/TestKitPlugin.scala` makes it.
 - **A program lies in a folder of `examples`**, a project of that name with its `src`, one main class and a `README.md` if there is much to say, so `sbt islands/run` starts it, and who copies the folder has all of it but what its line `dependsOn` names.
-  What `bench` draws of one is a project without a program: `street` has the houses, trees and lanterns of `drift`, and in its `testkit` what only `bench` and suites use, a car made in code and a street that repeats. Programs of a file or two are together in `small`, each with a command of its own, `sbt hello`. The editor is
+  Parts of them are projects without a program: `town` is the one that `drift` goes through; `sounds` has what `drift` and `islands` share of their sound, the wind and the menu; `street` has houses, trees and lanterns that `bench` draws, and in its `testkit` what only `bench` and suites use, a car made in code and a street that repeats. Programs of a file or two are together in `small`, each with a command of its own, `sbt hello`. The editor is
   there too; a program that gives it readers of its own formats takes it from a clone (`examples/editor/README.md`, 5). No module of the engine stands on one of them; `bench` does on those it draws. Their packages are those of the folders, `me.kright.prostor.examples.drift`, but for `small`, `me.kright.prostor.examples`, and the editor, `me.kright.prostor.editor`.
 - A theme becomes a module when somebody would take it alone or when it brings a dependency; otherwise it is a package. `engine` has `camera`, `handle` (what moves things by the mouse), `panel` and `layout` (what stands where) beside the app, its settings, input and clock in `engine` itself. Suites lie in the package of the module.
 - Weighed and left: `scene`, `light` and `vulkan` are large and have one role each; the small modules pay for themselves; shadows without a `Scene`.

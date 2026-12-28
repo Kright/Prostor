@@ -95,6 +95,41 @@ class AppRaysSuite extends ProstorAppTests {
     }
   }
 
+  cardTest("a model that comes while rays run is loaded once rays can meet it, and till then a placeholder stands for it; without rays it is there at once") { card =>
+    def framesAfterReading(perPixel: Int): Int = {
+      val executor = new HeldExecutor
+      withApp(card, executor = executor) { (app, _) =>
+        if (!app.device.has(VulkanFeature.RayQuery)) cancel(s"$card has no ray queries")
+        executor.runAll()
+        for (_ <- 0 until 20) { draw(app); executor.runAll() }
+        app.settings = app.settings.copy(rays = RaySettings(perPixel = perPixel))
+        for (_ <- 0 until 20) { draw(app); executor.runAll() }
+        assert(isWall(draw(app)) == (perPixel > 0) && !app.isChanging)
+        // before the wall that is behind who looks
+        val green = app.build("green") {
+          val corners = ArraySeq((-8, -8), (-8, 8), (8, 8), (8, -8)).map((x, y) => Pga3dPoint(-x, y, -5))
+          Model(Mesh("green", FlatArray.from(corners), Array(0, 1, 2, 0, 2, 3)), Material("green", baseColor = LinearColor.black, emission = LinearColor(0, 3000, 0)))
+        }
+        executor.runAll()
+        var frames = 0
+        while (!green.isLoaded && frames < 30) {
+          val seen = draw(app)
+          if (!green.isLoaded) {
+            assert(green.root.isAwaited && green.node("green") == null && seen.g < 1000)
+            frames += 1
+          }
+          else assert((seen.g > 1000) == (perPixel > 0), "in the very frame")
+        }
+        assert(green.isLoaded && !green.root.isAwaited && green.root.children.size == 1)
+        frames
+      }
+    }
+
+    assert(framesAfterReading(perPixel = 0) == 0)
+    val withRays = framesAfterReading(perPixel = 1)
+    assert(withRays >= 2 && withRays <= 6)
+  }
+
   cardTest("rays are counted and their light is shown alone in place of the light, none where they are switched off; without `hasRays` that is refused") { card =>
     withApp(card) { (app, _) =>
       if (!app.device.has(VulkanFeature.RayQuery)) cancel(s"$card has no ray queries")

@@ -120,8 +120,14 @@ class CasterTrackSuite extends SceneSuite {
       assert(Math.abs(span() - 32) < 1e-2)
       val tower = scene.add(model, at(500, 700, 0))
       assert(Math.abs(span() - 701) < 1e-2)
+      scene.show(tower, isShown = false)
+      assert(Math.abs(span() - 32) < 1e-2, "a hidden tower")
+      scene.show(tower)
+      assert(Math.abs(span() - 701) < 1e-2, "the tower again")
       scene.remove(tower)
       assert(Math.abs(span() - 32) < 1e-2)
+      scene.add(model, at(0, -20_000, 0, scale = 1e-5))
+      assert(Math.abs(span() - 32) < 1e-2, "what is hidden far below")
     }
   }
 

@@ -19,6 +19,6 @@ An empty repository begins with the `build.sbt` and the program of [`README.md`,
   - Light is in lux, candela and cd/m²: an `emission` of 1 is black by day, a lantern has thousands.
   - One `app.draw` in each turn of the loop, nothing long in it: `app.load` and `app.work` go beside it.
   - Make meshes, materials and lamps once, then `app.scene.move`. The same mesh many times is one `add` with places.
-  - Physics and sound are not in the engine.
+  - Physics are not in the engine; sound is a library beside it, `prostor-sound`, with a head for headphones, shadows and echoes of walls in `prostor-acoustics`, and engines, gears, tyres and the wind in `prostor-voices`.
 - **The engine lacks something**: `CONTRIBUTING.md` there. What any game could want, suggest to your person as a pull request to the engine; prepare it if they like, open it only by their word. What this game alone needs stays here: materials, shaders and passes of its own.
 ```

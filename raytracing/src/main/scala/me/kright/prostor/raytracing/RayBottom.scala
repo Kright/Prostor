@@ -20,6 +20,9 @@ private[raytracing] final class RayBottom(val mesh: PooledMesh, val lod: Int, va
   /** the finest version that it stands for: [[lod]] itself, or 0 while the finer ones are not there and it is drawn for them */
   var firstLod: Int = lod
 
+  /** when it was told last that things may be drawn in it now, by [[RayStructures.time]] */
+  var toldAt = 0
+
   def isCopied: Boolean = sizePlace >= 0
 
   /** in the chain of all lods */

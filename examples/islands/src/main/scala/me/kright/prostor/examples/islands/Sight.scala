@@ -12,11 +12,26 @@ import scala.collection.immutable.ArraySeq
  * @param cover      of the clouds, and of the high ones
  * @param areLampsOn those of the plane
  * @param compared   what makes this picture, to be switched there
- * @param view       where the eyes look, if not ahead: the plane is flown by the keys then */
+ * @param view       where the eyes look, if not ahead: the plane is flown by the keys then
+ * @param speed      m/s
+ * @param throttle   where its lever stands at first */
 enum Sight(val title: String, val words: String, val solarHour: Double, val dayOfYear: Int, val moonPhase: Double | Null, val cover: Double, val high: Double,
            val areLampsOn: Boolean, val place: Pga3dPoint, val look: Pga3dVector, val compared: Comparisons => ArraySeq[Comparison],
-           val view: Pga3dVector | Null = null) derives CanEqual {
+           val view: Pga3dVector | Null = null, val speed: Double = 70, val throttle: Double = Hands.usualThrottle) derives CanEqual {
   def looksAside: Boolean = view != null
+
+  /** to take off or to land: one begins there anew, and not with the race */
+  def isOnField: Boolean = this == TakeOff || this == Final
+
+  /** on its wheels at the beginning of the strip: [[Race.stand]] */
+  case TakeOff extends Sight("runway: take off", "The engine is idle: Shift for the throttle, then look a little higher at 150 km/h. The wheels are springs, and a ray down each leg tells how far the ground is.",
+    9.5, 258, null, cover = 0.3, high = 0.45, areLampsOn = false, Archipelago.runway.point(25 - Archipelago.runway.length / 2, 0), Archipelago.runway.ahead + Pga3dVector(0, 0.1, 0),
+    it => ArraySeq(it.shadows, it.edges), speed = 0, throttle = 0)
+
+  /** 1.7 km before the place where it is to touch, on the right way down, the lamps of the strip are lit */
+  case Final extends Sight("on final", "The strip is ahead. The four lamps on its left are two white and two red on the right way down, more white too high, more red too low. Close the throttle over its edge and raise the nose slowly.",
+    18.35, 258, 0.36, cover = 0.38, high = 0.45, areLampsOn = true, Archipelago.runway.point(FieldPilot.touch - Archipelago.runway.length / 2 - 1700, 0, up = 1 + 1700 * FieldPilot.slope),
+    Archipelago.runway.ahead + Pga3dVector(0, 0.115, 0), it => ArraySeq(it.glare, it.eye, it.shadows), speed = FieldPilot.speed, throttle = 0.27)
 
   case Noon extends Sight("noon", "The land, the woods and the houses are made by numbers at the start. The clouds have a volume, and their shadows go over it.",
     12.3, 258, null, cover = 0.38, high = 0.45, areLampsOn = false, Pga3dPoint(2300, 380, 2100), Pga3dVector(-1, -0.03, -1.1), it => ArraySeq(it.clouds, it.edges, it.size))

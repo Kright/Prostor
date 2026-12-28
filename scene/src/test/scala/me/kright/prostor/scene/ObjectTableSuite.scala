@@ -195,4 +195,18 @@ class ObjectTableSuite extends SceneTablesSuite {
       tables.objects.add(box, at(2))
     }
   }
+
+  deviceTest("a forest that comes in pieces finds the room that was reserved for it, with what stood before in its place") {
+    withTables { tables =>
+      val tree = tables.load(model(node("tree", MeshPart(TestParts.mesh(new Random(1), "tree"), Material("plain")))))
+      val objects = tables.objects
+      val before = objects.add(tree, at(3))
+      objects.reserve(50_000)
+      val rooms = Seq(objects.bounds, objects.places, objects.extras).map(_.count)
+      assert(rooms.min >= 50_001 && objects.room >= 50_001)
+      val pieces = for (i <- 0 until 50) yield objects.add(tree, placements(new Random(i), 1000))
+      assert(Seq(objects.bounds, objects.places, objects.extras).map(_.count) == rooms)
+      requireObjects(tables, before +: pieces, "after the forest")
+    }
+  }
 }

@@ -7,10 +7,14 @@ final class VulkanUploadWrite {
   private[vulkan] var from: VulkanRawBuffer | Null = null
   private[vulkan] var fromByte = 0L
   private[vulkan] var toBuffer: VulkanBufferPart | Null = null
-  /** where it is not [[toBuffer]]: one mip of one layer */
+  /** where it is not [[toBuffer]]: a rectangle of one mip of one layer */
   private[vulkan] var toImage: VulkanImage | Null = null
   private[vulkan] var mip = 0
   private[vulkan] var layer = 0
+  private[vulkan] var x = 0
+  private[vulkan] var y = 0
+  private[vulkan] var width = 0
+  private[vulkan] var height = 0
   private[vulkan] var byteCount = 0L
   /** by the clock of [[VulkanLifetimes]] */
   private[vulkan] var begunAt = 0L

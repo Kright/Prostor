@@ -45,6 +45,9 @@ final class RecordChanges[T](val records: GrowingBuffer[VulkanBuffer[T]], compil
     keep(slot, place)
   }
 
+  /** no [[update]] of a slot below `count` makes room */
+  def reserve(count: Int): Unit = if (count > places.length) places = java.util.Arrays.copyOf(places, count).nn
+
   /** The slot is not in use any more and what it holds next does not come through here: no list to come changes it. */
   def forget(slot: Int): Unit = {
     if (slot < places.length) {

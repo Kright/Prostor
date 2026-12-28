@@ -80,7 +80,8 @@ class ModuleGraphSuite extends AnyFunSuite {
 
   test("the table of modules in docs/architecture.md is that of `build.sbt`") {
     val rows = """(?m)^\| ([^|]*`prostor-[^|]*) \|.*\| ([^|]*) \|$""".r.findAllMatchIn(Files.readString(root.resolve("docs/architecture.md"))).toVector
-    val projects = Map("import" -> "importer", "ktx-natives-linux" -> "ktxLinux", "ktx-natives-windows" -> "ktxWindows")
+    val projects = Map("import" -> "importer", "ktx-natives-linux" -> "ktxLinux", "ktx-natives-windows" -> "ktxWindows",
+      "acoustics-natives-linux" -> "acousticsLinux", "acoustics-natives-windows" -> "acousticsWindows")
     val quoted = """`(?:prostor-)?([a-z0-9-]+)`""".r
 
     def modulesIn(cell: String): Vector[String] = quoted.findAllMatchIn(cell).map(_.group(1).nn).toVector.map(name => projects.getOrElse(name, name))

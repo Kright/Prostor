@@ -132,6 +132,22 @@ thread that changes the scene. For who streams; `LeveledModel` of `prostor-loadi
 - An image is one for all models that have the same content **and as many levels**, so a model has its own fineness.
 - **Shadows** of what changed are drawn anew where it stands, though a map may have needed none of the versions.
 
+### Versions that are ready
+A module may have to make something of a version before it is drawn, a structure for rays. It gives the scene its `ReadyVersions` (`Scene.ready`, private to Prostor), and then **`select` draws only versions that are ready, for displays, shadows,
+mirrors and rays alike**; the scene knows no more of it than that word. Without it, and where `prepare` gives 0, the pass of versions is the shader it was, to the bit.
+- **Which one**, on the card, in the same pass: the one that the distance wants if it is ready; else the nearest of its chain that is, the finer of two as near. So a thing stays in the version it has until the next is made, with no state kept: what is ready and
+  drawn is not given up. A soft switch needs both, else the one with the larger share is drawn whole. If nothing of the chain is ready the wanted one is drawn, for a hole in the world is worse than a thing missing in a reflection.
+- **What is asked for**: what is drawn, and what the rule wants from 0.9 to 1.1 of the distance, so most versions are there before they are due. Each has a stamp with the time, and what is missing goes into a list that the CPU reads some frames later.
+- **Whom it concerns** `ReadyVersionsFrame` says: buckets whose kind is not 0, within `metres`. Asking begins at 1.1 of these metres, or a thing that crosses the border would change there.
+- **Maps of shadows are told** when a thing that stands is drawn in another version than before, or they would keep the one it waited in: a coarse panel a little above the fine one is dark spots on the paint, for `framesToRest` frames, and for ever on what never
+  moves (a body of 200 meshes put before the eye: 17 153 pixels of 1280×800 off by a tenth, now as with maps drawn anew). The card marks in the list of what is missing the versions that hold something back; once one of that mesh is made `ReadyVersions.changed` has the mesh, and `CasterTrack` tells of its
+  things within `metres` in the same frame. What is asked for ahead and holds nothing back is told to nobody. A thing that came to need a version while it was being made is told of when the card's word of it arrives, two or three frames later.
+  - Price on the RTX 4080: a cut to four bodies of 200 meshes, `shadows` 0.1 ms for 0.02 in each of the 20 frames that build. A flight of 40 s at 70 m/s over woods with rays, three cuts in it: 5 frames of 2400 with something to tell, the mean of `shadows` 0.01 to 0.4 ms by the leg and at most 0.03 more,
+    which is not apart from noise. To tell of every version that is made would be 25 frames and four times as many things.
+- **A question** (`explain`, `pick`) chooses as the frames do and asks for nothing.
+- **What comes may wait unseen**: `Scene.addWaiting` puts a node there that no kind of view shows and whose versions are asked for all the same; `letStand`, once a frame, shows it when they are ready. It never waits without an end: it stands at once where nothing is `ready`, where no
+  frame was selected since the last question, and where nothing of it is asked for. `ModelLoader` does so; `Scene.add` does not, for its caller expects to see what it has added.
+
 ### Limits
 A world that comes and goes gives the scene its memory at the start, `SceneLimits`; how to choose it is in `README.md`, 7.
 - **`SceneLimits.ofCard()`**: half of what the card has free at that moment, 28 % of it for geometry and 1 GB at most, 262 144 objects, 16 384 materials.
@@ -147,6 +163,7 @@ A world that comes and goes gives the scene its memory at the start, `SceneLimit
 - **`vertexShare`**, 0.6, parts the bytes between vertices and words. A 64th is for versions.
 - **`objects` and `materials`**, 16 384 and 1024 by default, are not refused past their counts: the tables and what a list needs for its draws are made for so many at the start, and double when more come, a frame
   of 2 to 9 ms at 100 000. `scene.objectsTaken` and `materialsTaken` are the counts now. An object is each part of each node at each place, 100 bytes, and 64 more for each display in each list that is in flight.
+  `scene.reserve` makes that room at any time, for a module that brings a forest piece by piece into the scene of a program that said nothing.
 
 - **One parameter, `room`, is either**: `SceneSizes` that grow or `SceneLimits` that hold. As two, one of them was read and the other lost without a word.
 
@@ -224,7 +241,7 @@ viewpoint to the sphere, its radius, the errors in metres and `pixelAngle`. The 
 overrides it for a node. `pixelAngle` is that of the axis; at the edge of a wide display a pixel is finer, and an error shows a little more.
 - What is blended takes one version at once, a marking the finest: `versions` knows the coverage of each bucket.
 - `chosen` is written before any culling, for all objects, those behind too; displays, and later shadows, mirrors and rays, read it and never choose. A pure function of
-  distance: no state, no timer. A target of one sample takes the version with the larger share; so do rays.
+  distance, and with rays of what is ready (section 3): no timer. A target of one sample takes the version with the larger share; a ray that starts on one side of a switch meets that side (section 5).
 - The distance is to the sphere, not the box: never farther than the truth, so never too coarse, and less to read. A long runway is drawn too fine: cut it into parts.
 - **Versions made by hand** with vertices of their own are one mesh, `Mesh.ofVersions`; the import keeps them. They share one ball and so switch together, and one material.
 - **Hiding a switch.** Versions share the samples of a pixel: the finer keeps the first n, the coarser takes the rest. A bucket gets a second list, "switching", with
@@ -452,6 +469,13 @@ val draws = scene.prepass(list, seen, picture)
 - **Every frame.** By calculation a picture one frame old, at 200 km/h and 120 Hz, is wrong in the cabin mirror by 28 pixels for the road 10 m behind and by 3 at 30 m, and by 5 when the car shakes by 0.2° at 10 Hz; at 60 Hz twice that.
 - **Glare** of a headlight in a mirror comes with that of the display. The air of its picture begins at the glass, `Camera.begins`: that between eye and glass comes with the display.
 
+- **`mirrors.level`, a mirror that lies and has no edge** (`LevelMirror`, for water): a glass whose image looks along its normal would need a window of nearly 180° at a grazing angle, so here the camera itself is turned over, eye, axis and up, and right and left change places.
+  A pixel of the display and one of the picture then look at the same spot of the level, and the shader goes from there by what is known of the place: the depth says how far the thing is, and a wave bends the way by that. It is drawn at half of the display each way, with the mips of the picture for
+  slopes finer than a pixel, stretched upwards as light on water is.
+  - **Its sky is left out**, by a share in alpha: a rough surface has a better one, and the sun glints where nothing stands before it.
+  - **What lies under the level is seen by that camera**, for its near plane is not the level: the bottom at a shore, a sunken rock. A pass takes it out and puts there the nearest thing that is over the level, up from it. An oblique near plane would be exact, at the price of a third kind of depth in `placeAt`, `PyramidView` and the culling.
+  - 0.25 ms on the RTX 4080 at 1280×720, an island with a wood; rays took 0.63 there and saw no ground, for a shader moves it (`nature/DESIGN.md`, 9).
+
 What the pass `mirrors` takes, milliseconds of the GPU, 2026-12-23. The one display sees the left mirror and a part of that in the cabin, the three see all:
 
 | | the frame without | `scale` 0.5 | 1 | 1.25, the default |
@@ -493,6 +517,7 @@ What a polished surface mirrors is the sky, `SkyReflections`, on every device. `
 - **Only a type that `isTraced` has it**, by a second set of pipelines for colour, markings and glass; depth is common to both. `MirrorMaterial` is traced, for glasses without a picture, the `types` of the reflections are, and `MaterialType(…, isTraced = true)`.
 - **The back of a pane mirrors nothing**, for behind it is a cabin or a room: of what is traced, blended and of two sides the backs go by the first set, then the fronts by the second, two calls for each thing. A shader that could trace costs time there though it does not.
 - **By list**: `SceneSelection.reflections`, an address that the module sets after `select`. Where it is 0 the first set draws. `Scene(…, mirroring)` says which of both sets is made from the start, `World` by default, both with `Beforehand`; `scene.prepare(mirroring)` makes the other, or the first list that needs it.
+- **`shownSide`** of the piece `shown_side`: whether the fragment is of a thing in one version, or of the finer or the coarser of two that share the pixel. A ray has to leave the surface it starts on, and the other version may lie before it.
 - **What such a module may stand on**, and what is changed only with a word to it; the rest of `scene.gpu` and `scene.cull` may change with any commit:
   - *Of the scene*, `scene.geometry`: `meshOf(version)`, and `changes`, while which stays each number means the same mesh. Of a `PooledMesh`: `firstVersion`, `firstLod`, `lodOf(version)`, `chainOf(version)`, `lod(version)` for how
     versions are numbered; `firstVertex`, `vertexCount`, `firstIndex` for where it lies; `mayChange` and `vertexChanges` for when a structure of it is old.
@@ -509,12 +534,22 @@ prepared, an `occlusionMap` left over and a `normalScale` beside a normal map ar
 
 - **Coverage cannot differ between passes**: the prepass and the shadow call the same `surface` for its alpha. A type never computes light, so lamps will not change it.
 - `movement = VertexMovement(glsl, reach)`, a text of its own with `vec3 moved(VertexPoint at, P own)`, moves vertices in all passes, `reach` metres at most: an
-  object is culled by a sphere so much larger, and has the version of one that stands still. Its shadow moves too, see `movesShadow` in section 5. Two texts, for a vertex shader has no derivatives and does not compile what
+  object is culled by a sphere so much larger, and has the version of one that stands still. With `inout VertexPoint at` it sets the normal, the uv and the colour of a vertex as well: what a small triangle would count in each pixel is counted at its corners, as grass does. Its shadow moves too, see `movesShadow` in section 5. Two texts, for a vertex shader has no derivatives and does not compile what
   reads textures by them.
-- **Thin things, `diffuseTransmission` above 0, have shaders of their own** (`MaterialCoverage.isThin`, `const bool isOfThin`). One shader for all asks for each lamp whether a light behind counts, and made scenes without such a thing
+- **Thin things, `diffuseTransmission` above 0, have shaders of their own** (`MaterialVariant.Thin`, `const bool isOfThin`). One shader for all asks for each lamp whether a light behind counts, and made scenes without such a thing
   dearer: `cabin-three` by 6.3 % ±0.9, `town` by 1.9 ±0.4 (GPU of the frame, RTX 4080). With their own it is 0.8 ±1.1 and 0.0 ±1.4. Trees that have a share cost `cabin-three` 5.5 ±1.4, a wood and a meadow of nothing but them 11 (`cards-low-sun`, 0.036 of 0.357 ms). A type of your own that sets `s.diffuseTransmission` itself needs a material with some of it. Rays ask as they meet a thing.
+- **Glass with a hue has shaders of its own too**, `MaterialVariant.Tinted`: `tinted.frag` writes the light of the pane and, as a second output, what it takes of each channel behind it; the card blends by both
+  (`VulkanBlend.PremultipliedByChannel`, `dualSrcBlend`). Grey glass keeps `blended.frag`, its bits and its price. The two have no common piece: with `taken` a `vec3` in one the glass of `cabin-three` was 3 % dearer, 1.24 → 1.28 ms, from both sides.
+  A replaced `lit` serves both, for `Lit.behind` stays the mean and the hue is `tintOf(s)`; one of `blended.frag` changes grey glass alone.
+  - **By the colour, a map of colour, or one in the slot of a type of one's own**, `MaterialVariant.of`: a map counts though it may be grey, for its texels are not read. A hue that only vertices or GLSL bring is not known beforehand: such glass takes the mean.
+  - **Why not two draws**, one that multiplies and one that adds, which every card can: a pane is then two draws and two pipelines in the sorted order, and within one mesh all of the first comes before all of the second, so the sheen of the far side of a cover
+    is not darkened by the near one. A copy of the picture to read from is a resolve for each pane.
+  - **Without `dualSrcBlend`** the pane is grey by the mean, as all were, and `notes` says so. Direct3D 10 asks it of a card, so on a desktop it is to be expected; not every phone has it.
+    One colour in the pass is all that it allows (`maxFragmentDualSrcAttachments` is 1 on most), and `kept` has one.
+  - **Price**: four panes over the whole of 1280×800, MSAA 4: `main/kept` 0.158 → 0.162 ms on the RTX 4080, +2.6 % ±0.6, and the frame of the Steam Deck 5.39 → 5.42, +0.6 % ±0.1. Covers and windows of a car (`tinted-car`): 5 % of 0.08 ms of glass.
+    A scene whose glass is grey: `cabin-three` +0.6 % ±0.6 of 1.25 ms of glass, its picture the same to the bit. In the sorted order a change between grey and coloured panes is one call more, as any other pipeline is.
 - State and sides come from the `Material`, so one type serves opaque and cut-out. Transmission sends it to the blended pass (the formula is in `prostor-model`).
-- **A pipeline is made when a material that needs it turns up, and before it is drawn by.** `DrawKind` is the type, the coverage (`Opaque`, `CutOut`, `Marking`, `Blended`) and thin or not; `ScenePipelines` holds the
+- **A pipeline is made when a material that needs it turns up, and before it is drawn by.** `DrawKind` is the type, the coverage (`Opaque`, `CutOut`, `Marking`, `Blended`) and the `MaterialVariant`; `ScenePipelines` holds the
   kinds it has met, the formats, what is mirrored (`SceneMirroring`) and whether views and picks were asked for, and makes each for each of the others in whatever order they come (`MetByScene`). A shader is compiled with the
   first pipeline of its program (`WantedProgram`).
 - **When is the choice of the program**, `ShaderCompiling` of `Scene` and `ProstorApp`; the engine does not choose by the card or the load. Both are one way of making them: `Beforehand` meets all kinds of a type where `WhenNeeded` meets one.
@@ -536,7 +571,7 @@ prepared, an `occlusionMap` left over and a `normalScale` beside a normal map ar
 - **Rejected**: to make in the background, after the first picture, the light of things in the middle of a switch, with the plain one in its place until then (right, for the depth has given each sample to one version):
   the whole street of `engine/DESIGN.md`, 10, was there after 5.6 s and not 7, for as much work, stand-ins and failures that belong to no call. The simpler way was taken.
 - **The time of all kinds** (`Beforehand`), of shaders that no cache has seen, for the standard type and three of one's own, 72 pipelines for 4 samples a pixel, medians of 5: on the RTX 4080
-  1750 ms on one thread, 1020 on two, 580 on four, the standard type alone 450. Before thin things had theirs, 56 pipelines, it was 1090, 650, 370 and 290: a scene without any pays too. On the Deck, not measured since, 990, 580, 420 and 210.
+  1750 ms on one thread, 1020 on two, 580 on four, the standard type alone 450. With glass of a colour there are 80, and on four threads it takes no longer, 611 ms against 609 (2026-12-28). Before thin things had theirs, 56 pipelines, it was 1090, 650, 370 and 290: a scene without any pays too. On the Deck, not measured since, 990, 580, 420 and 210.
   Glass was 70 to 90 of 240 on the 4080. A sixth to a quarter of all is GLSL. With one sample it was 0.56 of it. Each number of samples that a program may turn
   to is prepared apart (`MaterialPipelinesBenchmark`, 2026-12-25, without an `executor`).
 - **What one program costs is its fragment shader** (RTX 4080, driver 595.99, one thread, a cache with nothing in it, 2026-12-26): 1.5 to 1.9 s with rays, 0.4 to 0.55 with the sky in their place, 0.6 to 0.7 with rays and `PlainLighting`:

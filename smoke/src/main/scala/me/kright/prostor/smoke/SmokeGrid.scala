@@ -33,15 +33,23 @@ private[smoke] final class SmokeGrid(programs: SmokePrograms, hasLamps: Boolean,
 
   /** the corners of the levels, m in the world */
   private val cornerX, cornerY, cornerZ, cells = new Array[Double](levels)
+  /** of the finest level; with 0 it is not made */
+  private var finestShare = 1.0
 
-  /** @param ground under the eye, m */
-  def goTo(eye: Pga3dPoint, ground: Double, firstCell: Double): Unit = {
+  /** @param height where the cells are to be, m: that of the eye, or of the smoke it looks down on
+   *  @param ground under the eye, m
+   *  @param texel  radians between two ways the light is read along */
+  def goTo(eye: Pga3dPoint, height: Double, ground: Double, firstCell: Double, texel: Double): Unit = {
+    // finer than what is seen from there it gives nothing; not at once, or the light would jump
+    finestShare = 1 - MathUtil.smoothStep(SmokeGrid.fades * firstCell, SmokeGrid.isGone * firstCell, texel * Math.abs(eye.y - height))
     var cell = firstCell
     // on the ground smoke is above the eye, for who flies it is all round
-    val below = 13 - 7 * MathUtil.smoothStep(100, 200, eye.y - ground)
+    val below = 13 - 7 * MathUtil.smoothStep(100, 200, height - ground)
     for (level <- FastRange(levels)) {
-      // two cells under the ground: at its edge a level is not read. But the eye stays inside
-      val lowest = Math.clamp(ground - 2 * cell, eye.y - below * cell, eye.y - 4 * cell)
+      // from above the lower smoke is seen as well, and lamps are there
+      val lower = Math.clamp(eye.y - height, 0.0, 10 * cell)
+      // two cells under the ground: at its edge a level is not read. But `height` stays inside
+      val lowest = Math.clamp(ground - 2 * cell, height - below * cell - lower, height - 4 * cell)
       cells(level) = cell
       cornerX(level) = snapped(eye.x - 30 * cell, cell)
       cornerY(level) = snapped(lowest, cell)
@@ -50,8 +58,10 @@ private[smoke] final class SmokeGrid(programs: SmokePrograms, hasLamps: Boolean,
     }
   }
 
+  private def firstMade: Int = if (finestShare == 0) 1 else 0
+
   def writeLevels(list: VulkanCommandList, origin: Pga3dPoint): GpuAddress[SmokeLevel] = list.write(levels) { level =>
-    SmokeLevel(Pga3dVector(cornerX(level) - origin.x, cornerY(level) - origin.y, cornerZ(level) - origin.z), cells(level).toFloat)
+    SmokeLevel(Pga3dVector(cornerX(level) - origin.x, cornerY(level) - origin.y, cornerZ(level) - origin.z), cells(level).toFloat, if (level == 0) finestShare.toFloat else 1)
   }
 
   def fillDensity(list: VulkanCommandList, data: GpuAddress[SmokeData], isTinted: Boolean): Unit = {
@@ -60,7 +70,7 @@ private[smoke] final class SmokeGrid(programs: SmokePrograms, hasLamps: Boolean,
     if (isTinted) list.writes(tints.whole)
     list.compute("smoke/density") { compute =>
       compute.bind(programs.density)
-      for (level <- FastRange(levels)) {
+      for (level <- FastRange(firstMade, levels)) {
         compute.push(SmokeDensityPush(data, level, density.whole.storage, tints.whole.storage))
         compute.dispatch(SmokeNumbers.levelSide / 4, SmokeNumbers.levelSide / 4, SmokeNumbers.levelHeight / 4)
       }
@@ -75,7 +85,7 @@ private[smoke] final class SmokeGrid(programs: SmokePrograms, hasLamps: Boolean,
     val toThings = if (isLamplit) things else light
     list.compute("smoke/light") { compute =>
       compute.bind(program)
-      for (level <- FastRange(levels)) {
+      for (level <- FastRange(firstMade, levels)) {
         compute.push(SmokeLightPush(data, below, density.whole.texture, light.whole.storage, lamps, toThings.whole.storage, level, if (isLamplit) 1 else 0,
           tintsFor(isTinted).whole.texture))
         compute.dispatch(SmokeNumbers.levelSide / 4, SmokeNumbers.levelSide / 4, SmokeNumbers.levelHeight / 4)
@@ -95,6 +105,10 @@ private[smoke] final class SmokeGrid(programs: SmokePrograms, hasLamps: Boolean,
 
 
 private[smoke] object SmokeGrid {
+  /** What is seen, in cells of the finest level: from the first on it gives way to the next one, from the second on it is not made. It is most of the price of smoke seen from above */
+  private val fades = 1.2
+  private val isGone = 1.4
+
   /** those of the usual cells end at 283 m */
   private val usualLevels = 4
 

@@ -44,22 +44,31 @@ private[vulkan] final class VulkanReflection(program: String, spirv: VulkanSpirv
     for (output <- outputs if output.location >= formats.length) {
       refuse(s"writes a colour at the location ${output.location}, and the pass has ${if (formats.isEmpty) "none" else s"${formats.length}: ${formats.mkString(", ")}"}")
     }
+    if (blend.hasTwoOutputs && formats.length != 1) refuse(s"$blend takes two outputs of the shader for one colour, and the pass has ${formats.length}")
+    if (!blend.hasTwoOutputs && outputs.exists(_.index == 1)) refuse(s"writes an output of `index = 1`, which is for VulkanBlend.PremultipliedByChannel, and the pipeline has $blend")
+
     for ((format, i) <- formats.zipWithIndex) {
       val channels = if (blend.readsAlpha) 4 else format.channels
-      // two variables may share a location by `component`
-      val written = outputs.filter(_.location == i).map(_.glsl)
-      if (!written.forall(VulkanReflection.channelsOf.contains) || written.map(VulkanReflection.channelsOf(_)).sum < channels) {
-        refuse(s"the colour $i of the pass is $format,${if (blend.readsAlpha) " blended by alpha," else ""} and the shader writes ${if (written.isEmpty) "nothing" else written.mkString("`", "`, `", "`")} there: " +
-          s"it needs `layout(location = $i) out ${VulkanReflection.channelsOf.find(_(1) == channels).get(0)}`")
-      }
+      requireWritten(s"the colour $i of the pass is $format${if (blend.readsAlpha) ", blended by alpha" else ""}", channels, location = i, index = 0)
+      if (blend.hasTwoOutputs) requireWritten(s"the colour $i of the pass is blended by channel", channels = 4, location = i, index = 1)
     }
   }
 
-  private def outputs: ArraySeq[(location: Int, glsl: String)] = {
+  private def requireWritten(why: String, channels: Int, location: Int, index: Int): Unit = {
+    // two variables may share a location by `component`
+    val written = outputs.filter(output => output.location == location && output.index == index).map(_.glsl)
+    if (!written.forall(VulkanReflection.channelsOf.contains) || written.map(VulkanReflection.channelsOf(_)).sum < channels) {
+      val place = if (index == 0) s"location = $location" else s"location = $location, index = $index"
+      refuse(s"$why, and the shader writes ${if (written.isEmpty) "nothing" else written.mkString("`", "`, `", "`")} there: " +
+        s"it needs `layout($place) out ${VulkanReflection.channelsOf.find(_(1) == channels).get(0)}`")
+    }
+  }
+
+  private def outputs: ArraySeq[(location: Int, index: Int, glsl: String)] = {
     module.variables.filter(variable => variable.storageClass == SpvStorageClassOutput && variable.location >= 0).flatMap { variable =>
       variable.kind match {
-        case SpirvType.Repeated(element, length, _) => (0 until length).map(i => (location = variable.location + i, glsl = module.nameOf(element)))
-        case kind => Seq((location = variable.location, glsl = module.nameOf(kind)))
+        case SpirvType.Repeated(element, length, _) => (0 until length).map(i => (location = variable.location + i, index = variable.index, glsl = module.nameOf(element)))
+        case kind => Seq((location = variable.location, index = variable.index, glsl = module.nameOf(kind)))
       }
     }
   }

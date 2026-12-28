@@ -166,6 +166,17 @@ class RayReflectionsSuite extends SceneSuite, VulkanRays {
     }
   }
 
+  deviceTest("a coloured pane in a mirror takes from each channel of what is behind it its own share") {
+    withTraced(dark) { (scene, rays) =>
+      val amber = LinearColor(0.9, 0.35, 0.02)
+      stand(scene, TestShapes.wall(20), MirrorMaterial(Material("silver", baseColor = LinearColor.white)), ahead(4))
+      stand(scene, TestShapes.sphere(rings = 24), glowing("ball"), ahead(-6))
+      stand(scene, TestShapes.wall(2), Material("pane", baseColor = amber, transmission = 1, roughness = 0.05, doubleSided = true), ahead(-3))
+      val seen = settled(scene, rays, looking(zero, 64, 64)).nits(32, 32)
+      for ((found, share) <- ArraySeq(seen.r -> amber.r, seen.g -> amber.g, seen.b -> amber.b)) assert(Math.abs(found / glow - 0.96 * share) < 0.04 * share + 2e-3, s"$seen")
+    }
+  }
+
   deviceTest("a ball with a rough base is brighter at its edge when its light comes from the eye, and as bright in a mirror") {
     val viewpoint = looking(zero, 200, 200)
     val edge = 100 + (0.93 * pixelsOfMetre(200, 14, fovY = 0.8)).toInt

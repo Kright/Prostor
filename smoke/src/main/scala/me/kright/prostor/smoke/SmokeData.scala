@@ -29,8 +29,10 @@ private[smoke] final case class SmokeCabin(center: Pga3dVector, halfWidth: Float
 /** the levels of the grid, `count` of them, from the finest one */
 private[smoke] final case class SmokeCells(levels: GpuAddress[SmokeLevel], linear: GpuSampler, count: Int) derives GpuStruct
 
-/** cells of one size around the eye */
-private[smoke] final case class SmokeLevel(corner: Pga3dVector, cell: Float) derives GpuStruct
+/** cells of one size around the eye
+ *
+ * @param share of what is read where the level is, the rest is of the next one; with 0 nothing is written into its cells */
+private[smoke] final case class SmokeLevel(corner: Pga3dVector, cell: Float, share: Float, pad: Pad[12] = Pad()) derives GpuStruct
 
 /** What a surface reads.
  *

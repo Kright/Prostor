@@ -10,7 +10,7 @@ For people, and for agents that work for them. Pull requests are welcome, also t
    - **The same on all displays and for both eyes**: nothing is computed from the screen alone, as reflections or occlusion of screen space are.
    - **What an eye sees, not a camera**: no lens flares, grain, motion blur. Light in real units, computed as it is drawn, nothing baked.
    - **Quality is the game's choice.** The engine changes none by itself; what is dear has a setting, and what is not used costs nothing.
-   - **No physics inside**; sound, when it comes, lies in modules of its own. Vulkan 1.3 on Linux and Windows, no second way for other systems.
+   - **No physics inside**; sound lies in a module of its own. Vulkan 1.3 on Linux and Windows, no second way for other systems.
    - Data and code that go with it bind nobody who takes it.
 
    The reasons: [`docs/decisions.md`](docs/decisions.md). A decision may be wrong: say why, and ask before the code.

@@ -11,12 +11,12 @@ import scala.collection.immutable.ArraySeq
  * [[MaterialType.standard]] draws a `Material` as it is, others are found by the name of its `slot`.
  *
  * @param surface    has `Surface surfaceOf(SurfacePoint, MaterialRow)`. **A ray does not see it**: it sees the fields of the `Material` that has the slot, its colour, maps and roughness, so let them be near
- * @param movedPlace has `vec3 movedPlace(VertexPoint, MaterialRow)`
+ * @param movedPlace has `vec3 movedPlace(inout VertexPoint, MaterialRow)`
  * @param reach      metres a vertex moves at most
- * @param movesShadow see [[VertexMovement]]
+ * @param movesShadow see [[VertexMovement]], and there `givesHeight`
  * @param isTraced   it mirrors what the [[SceneReflections]] of its scene see. How others see it by a ray is no matter of this: `surface`
  * @param parameters null for the standard type */
-final class MaterialType[P](val name: String, val surface: GlslPiece, val movedPlace: GlslPiece, val reach: Double, val movesShadow: Boolean,
+final class MaterialType[P](val name: String, val surface: GlslPiece, val movedPlace: GlslPiece, val reach: Double, val movesShadow: Boolean, val givesHeight: Boolean,
                             val isTraced: Boolean, val parameters: MaterialParameters[P] | Null) {
   def isMoving: Boolean = reach > 0
 
@@ -50,10 +50,10 @@ object MaterialType {
       else {
         val movedText = new GlslPiece(s"$name, moved", ArraySeq.empty, movement.glsl, (SceneGlsl.vertexPoint +: own +: uses)*)
         new GlslPiece(s"after $name, moved", ArraySeq.empty,
-          "vec3 movedPlace(VertexPoint at, MaterialRow row) { return moved(at, OwnAt(push.own).at[row.own]); }", movedText)
+          "vec3 movedPlace(inout VertexPoint at, MaterialRow row) { return moved(at, OwnAt(push.own).at[row.own]); }", movedText)
       }
     new MaterialType(name, surfaceOf, movedPlace, reach = if (movement == null) 0 else movement.reach,
-      movesShadow = movement != null && movement.movesShadow, isTraced, parameters)
+      movesShadow = movement != null && movement.movesShadow, givesHeight = movement != null && movement.givesHeight, isTraced, parameters)
   }
 
   val standard: MaterialType[Nothing] = new MaterialType(MaterialTable.standard,
@@ -62,5 +62,5 @@ object MaterialType {
         |// takes: surface
         |Surface surfaceOf(SurfacePoint at, MaterialRow row) { return standardSurface(at, row); }
         |""".stripMargin, SceneGlsl.surface),
-    SceneGlsl.unmoved, reach = 0, movesShadow = false, isTraced = false, parameters = null)
+    SceneGlsl.unmoved, reach = 0, movesShadow = false, givesHeight = false, isTraced = false, parameters = null)
 }

@@ -26,10 +26,12 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
 
   /** by the number of a version */
   private var bottoms = new Array[RayBottom | Null](0)
-  private var isAsked = new Array[Boolean](0)
+  private var asks = new Array[Boolean](0)
   val table: RayTable = scope.addOrCloseScope(new RayTable)
   private val asked = new RayQueue
 
+  /** by the last [[build]], those that were not there before */
+  val lastBuilt = new java.util.ArrayList[RayBottom]()
   private val built = new java.util.ArrayList[RayBottom]()
   /** in lists that are not submitted */
   private val recorded = new java.util.ArrayList[RayBottom]()
@@ -51,13 +53,23 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
   /** asked for and not built yet */
   def pending: Int = asked.count
 
-  /** something has met this version, and there may be no structure of it; again does nothing */
-  def ask(version: Int): Unit = if (version < bottoms.length && bottoms(version) == null && !isAsked(version)) {
+  /** of some version of it a structure is asked for and not built yet */
+  def isAsked(mesh: PooledMesh): Boolean = {
+    var isAny = false
+    eachVersion(mesh, 0, mesh.lodCount - 1)(version => isAny ||= version < bottoms.length && asks(version) && bottoms(version) == null)
+    isAny
+  }
+
+  /** the structure that things of this version are met by, null while there is none */
+  def of(version: Int): RayBottom | Null = if (version < bottoms.length) bottoms(version) else null
+
+  /** something wants this version, and there may be no structure of it; again does nothing */
+  def ask(version: Int): Unit = if (version < bottoms.length && bottoms(version) == null && !asks(version)) {
     val mesh = geometry.meshOf(version)
     val wanted = if (mesh == null) -1 else mesh.lodOf(version)
     if (mesh != null && wanted >= 0) {
       val lod = Math.max(wanted, mesh.firstLod)
-      eachVersion(mesh, firstOf(mesh, lod), lod)(isAsked(_) = true)
+      eachVersion(mesh, firstOf(mesh, lod), lod)(asks(_) = true)
       val triangles = mesh.lod(lod).indexCount / 3
       if (triangles > 0) asked.add(mesh.firstVersion + lod, triangles)
     }
@@ -66,17 +78,27 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
   /** Builds and copies what this frame has a budget for; after it [[table]] is right in `list`.
    *
    * @param buffers of the scene in this list
-   * @param budget  of a frame in triangles, of which a structure costs [[RayBottoms.trianglesOfOne]] more than it has; a mesh of more goes alone */
-  def build(list: VulkanCommandList, buffers: SceneBuffers, budget: Int): Unit = {
+   * @param budget  of a frame in triangles, of which a structure costs [[RayBottoms.trianglesOfOne]] more than it has; a mesh of more goes alone
+   * @return whether meshes have come or gone since the last time: then all that waited is forgotten, and who still wants it asks again */
+  def build(list: VulkanCommandList, buffers: SceneBuffers, budget: Int): Boolean = {
+    lastBuilt.clear()
     fit(buffers.versions.count)
     val changes = geometry.changes
-    if (changes != changesSeen) {
+    val hasChanged = changes != changesSeen
+    if (hasChanged) {
       changesSeen = changes
       dropLost()
     }
     copyDone(list)
     refitMoved(list, buffers)
     if (asked.count > 0) buildAsked(list, buffers, budget)
+    table.send(list)
+    hasChanged
+  }
+
+  /** [[table]] in a list that builds nothing */
+  def send(list: VulkanCommandList, buffers: SceneBuffers): Unit = {
+    fit(buffers.versions.count)
     table.send(list)
   }
 
@@ -142,7 +164,7 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
 
   private def fit(versions: Int): Unit = if (versions > bottoms.length) {
     bottoms = java.util.Arrays.copyOf(bottoms.asInstanceOf[Array[AnyRef]], versions).asInstanceOf[Array[RayBottom | Null]]
-    isAsked = java.util.Arrays.copyOf(isAsked, versions)
+    asks = java.util.Arrays.copyOf(asks, versions)
     table.fit(versions)
   }
 
@@ -162,8 +184,7 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
         show(bottom)
       }
     }
-    // whoever still wants them asks again
-    java.util.Arrays.fill(isAsked, false)
+    java.util.Arrays.fill(asks, false)
     asked.clear()
     for (i <- FastRange(built.size)) mark(built.get(i), isThere = true)
   }
@@ -253,6 +274,7 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
     bottom.firstLod = firstOf(pooled, lod)
     build.triangles(structure, buffers.positions, pooled.firstVertex, pooled.vertexCount, indicesOf(pooled, lod, buffers))
     built.add(bottom)
+    lastBuilt.add(bottom)
     if (bottom.isCopied) waiting.addLast(bottom)
     sumOfBytes += structure.bytes
     record(bottom, list)
@@ -285,7 +307,7 @@ private[raytracing] final class RayBottoms(geometry: GeometryPool, builder: Vulk
     val value = if (isThere) bottom else null
     eachVersion(bottom) { version =>
       bottoms(version) = value
-      isAsked(version) = isThere
+      asks(version) = isThere
     }
   }
 

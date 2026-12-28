@@ -40,7 +40,7 @@ planet.hazy(visibility, scaleHeight = haze.scaleHeight): Planet                 
 planet.foggy(visibility, scaleHeight): Planet                  // the same with a fog in it; scaleHeight, m: it thins out upwards, 30 is one that lies on the ground
 Clouds(cover = 0.4, base = 1300, thickness = 900, wind = Pga3dVector(9, 0, 4), seed = 1, high = HighClouds())     // metres over the sea, m/s
 HighClouds(cover = 0.4, height = 9000, wind = Pga3dVector(24, 0, 6))            // thin, without a shadow
-CloudsDetail(side = 2048, steps = 64, seconds = 0.5, nearTexel = 0.0034)        // nearTexel: radians, how fine near clouds are
+CloudsDetail(side = 2048, steps = 64, seconds = 0.5, nearTexel = 0.0034)        // nearTexel: radians, how fine near clouds are; CloudsDetail.light for a weak card
 ```
 - `Planet.earth` is a clear day, seen for 60 km. Another planet is `copy` or `Planet(…)`: molecules, haze, fog, ozone, the ground, refractivity, the light above the air.
 - **`cover`** 0.2, 0.4, 0.7, 0.9, 1 puts 0.12, 0.33, 0.62, 0.96, 1 of the ground into the shadow of a high sun. By a low one its edges are as soft as the disc makes them: at 3° some 200 m up a slope and 4 km along level ground.
@@ -97,9 +97,9 @@ points.draw(list, viewpoint, picture)                                           
 | when the sun or the height has changed; with a moon | 0.21; 0.23 | 1.6; 2.0 |
 | when the planet has | 1.10 | 5.9 |
 | clouds, at 60 Hz: 7680 × 1440; 960 × 600 | +0.4 to 0.5 | +3.4 |
-| … `CloudsDetail(side = 1024, seconds = 1)` | | +0.9 |
+| … `CloudsDetail.light` | | +0.9 |
 | among clouds; over them | +1.4; +1.1 | +9.6; +5.5 |
-| … `CloudsDetail(side = 1024, seconds = 1, nearTexel = 0.0068)` | | +3.1; +2.2 |
+| … `CloudsDetail.light` | | +3.1; +2.2 |
 | 9600 stars that twinkle, 1280 × 800 | 0.005 | 0.13 |
 
 - In real time the tables of the sun are computed once in a second. **The weather, `planet`, should change in steps on the Deck, not every frame.**

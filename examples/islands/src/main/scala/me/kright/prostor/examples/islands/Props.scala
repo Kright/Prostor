@@ -3,6 +3,7 @@ package me.kright.prostor.examples.islands
 import me.kright.gametools.flatarray.FlatArray
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.model.*
+import me.kright.prostor.nature.Noise
 
 import java.lang.foreign.Arena
 import scala.collection.immutable.ArraySeq

@@ -14,7 +14,7 @@ import scala.collection.mutable.ArrayBuffer
 
 /** Draws what the mirrors of a [[Scene]] show: a picture for each glass that a display sees, all in one image, by the versions, the lights and the changes of
  * the selection it is given. */
-final class SceneMirrors private[scene](scene: => Scene)(using device: VulkanDevice) extends AutoCloseable {
+final class SceneMirrors private[scene](scene: => Scene, compiler: ShaderCompiler)(using device: VulkanDevice) extends AutoCloseable {
   private val scope = new CloseableScope
   private val glasses = scope.addOrCloseScope(new VulkanBuffer[SeenGlass]("scene/mirrors", 2 * SceneMirrors.most + 1))
   private val written = scope(Arena.ofShared().nn).allocate(glasses.count.toLong * glasses.elementBytes, 16).nn
@@ -22,6 +22,8 @@ final class SceneMirrors private[scene](scene: => Scene)(using device: VulkanDev
   /** for [[SceneModel.parameters]] */
   val materialType: MaterialType[MirrorParameters] = MirrorMaterial.typeOver(glasses.address)
   private var image: VulkanImage | Null = null
+  /** for water */
+  val level: LevelMirror = scope.addOrCloseScope(new LevelMirror(scene, compiler))
   private val layout = new MirrorLayout
   private val rectangles = new VulkanCopyRectangles
   // who draws a mirror without `draw` reads it too
@@ -55,6 +57,7 @@ final class SceneMirrors private[scene](scene: => Scene)(using device: VulkanDev
    * @param passes  of the program into each mirror, between what is opaque and what is blended */
   def draw(list: VulkanCommandList, seen: SceneSelection, picture: HdrPicture, light: FrameLight = PlainLighting)
           (passes: SceneDraws => Unit = _ => ()): Unit = {
+    level.draw(list, seen, picture, light)(passes)
     hasReflections = seen.isTraced
     val groups = placed(layout, seen, picture, isFrame = true)
     if (groups.isEmpty) {

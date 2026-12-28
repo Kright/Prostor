@@ -2,6 +2,7 @@
 // gives: float smokeLevelShare(SmokeLevel level, vec3 place); vec4 smokeOfLevel(SmokeCells cells, uint table, int level, vec3 place)
 // gives: vec4 smokeOfGrid(SmokeCells cells, uint table, vec3 place, vec4 outside)
 // gives: vec3 smokeTint(SmokeCells cells, uint table, vec3 place)
+// gives: vec2 wayInBox(vec3 low, vec3 high, vec3 from, vec3 way)
 // takes: smoke_numbers, table
 
 // Cells of the world, x, up and z; each level three times as coarse as the one before. A level is 8 x 2 tiles of an image, one for each height.
@@ -14,11 +15,11 @@ ivec2 smokeCellTexel(int level, ivec3 cell) {
   return ivec2(cell.y & 7, 2 * level + (cell.y >> 3)) * 64 + cell.xz;
 }
 
-// 1 inside, 0 where nothing is known: at its edge a level goes over to the next one
+// 1 inside, 0 where nothing is known: at its edge a level goes over to the next one, and so where it gets finer than what is seen
 float smokeLevelShare(SmokeLevel level, vec3 place) {
   vec3 at = (place - level.corner) / level.cell;
   vec3 edge = min(at, smokeLevelSize - at);
-  return clamp(0.5 * min(edge.x, min(edge.y, edge.z)) - 0.5, 0.0, 1.0);
+  return level.share * clamp(0.5 * min(edge.x, min(edge.y, edge.z)) - 0.5, 0.0, 1.0);
 }
 
 vec4 smokeOfLevel(SmokeCells cells, uint table, int level, vec3 place) {
@@ -36,7 +37,7 @@ vec4 smokeOfLevel(SmokeCells cells, uint table, int level, vec3 place) {
 vec4 smokeOfGrid(SmokeCells cells, uint table, vec3 place, vec4 outside) {
   vec4 sum = vec4(0.0);
   float left = 1.0;
-  for (int level = 0; level < cells.count && left > 0.01; level++) {
+  for (int level = 0; level < cells.count && left > 0.0; level++) {
     float share = smokeLevelShare(cells.levels.at[level], place);
     if (share > 0.0) {
       sum += left * share * smokeOfLevel(cells, table, level, place);
@@ -50,4 +51,14 @@ vec4 smokeOfGrid(SmokeCells cells, uint table, vec3 place, vec4 outside) {
 vec3 smokeTint(SmokeCells cells, uint table, vec3 place) {
   vec4 found = smokeOfGrid(cells, table, place, vec4(0.0));
   return found.w > 0.0 ? found.xyz / found.w : vec3(smokeAlbedo);
+}
+
+// from where to where a way goes through a box, metres; nowhere if the first is not less
+vec2 wayInBox(vec3 low, vec3 high, vec3 from, vec3 way) {
+  vec3 inverse = 1.0 / mix(way, vec3(1e-6), lessThan(abs(way), vec3(1e-6)));
+  vec3 one = (low - from) * inverse;
+  vec3 other = (high - from) * inverse;
+  vec3 comes = min(one, other);
+  vec3 goes = max(one, other);
+  return vec2(max(max(comes.x, comes.y), max(comes.z, 0.0)), min(min(goes.x, goes.y), goes.z));
 }

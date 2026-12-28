@@ -172,10 +172,11 @@ if [[ -z $alone ]]; then
 fi
 forget_old
 
+# before the copying: programs on the Deck lie in one place for all who measure there
+if [[ -n ${BENCH_LOCK:-} ]]; then exec 9>"$BENCH_LOCK"; flock 9; fi
 bring "$here" here
 [[ -n $alone ]] || bring "$other" other
 bring_models
-if [[ -n ${BENCH_LOCK:-} ]]; then exec 9>"$BENCH_LOCK"; flock 9; fi
 
 [[ -z ${BENCH_CARD:-} ]] || options+=(--card "$BENCH_CARD")
 result=0

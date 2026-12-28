@@ -10,7 +10,7 @@ val loader = new ModelLoader(scene, works, cache = new ModelCache(folder))
 val car = loader.load(file, places)                                // or a `ModelSource`; returns at once; `car.root` is there from the first moment
 while (isRunning) {
   works.update()                                                   // once a frame, on the thread that changes the scene
-  loader.update()                                                  // after it: what is read by now stands in the scene
+  loader.update()                                                  // after it: what is read by now stands in the scene, where rays run once they can meet it
   loader.expose(exposure)                                          // the box shines as bright by night as at noon
   drawFrame()
 }

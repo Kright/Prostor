@@ -39,7 +39,7 @@ private[smoke] final class SmokeDrawer(motion: SmokeMotion, programs: SmokeProgr
     val columns = columnsFor(viewpoint, settings)
     val grid = gridFor(settings)
     val ground = motion.air.ground.heightAt(eye.x, eye.z)
-    grid.goTo(eye, ground, settings.firstCell)
+    grid.goTo(eye, rows.heightOfSmoke, ground, settings.firstCell, SmokeColumns.waysTexels * settings.texel)
     columns.turnTo(viewpoint)
     val levels = grid.writeLevels(list, origin)
     cabins.gather(eye)

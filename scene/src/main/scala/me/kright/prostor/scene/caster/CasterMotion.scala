@@ -78,6 +78,11 @@ private[scene] final class CasterMotion(val objects: ObjectTable) {
   /** hidden, shown, of another version or material */
   def change(first: Int, count: Int): Unit = if (isTracked) changed.set(first, first + count)
 
+  /** It is drawn in another one from now on and is else what it was at the last [[tell]]: told at once. */
+  def changeVersion(slot: Int): Unit = if (isCasting.get(slot)) {
+    if (moving.get(slot)) tellMove(slot, before = slot, after = slot) else tellStill(slot)
+  }
+
   /** Once the spheres are those of this frame.
    *
    * @param frame the same for all viewpoints of a frame, one more in the next */

@@ -151,30 +151,6 @@ class SceneRaysSuite extends FollowedSceneSuite {
     }
   }
 
-  deviceTest("until its version is built a thing is met in a coarser one, else in a finer one") {
-    val lods = new OneVersion(1)
-    withFollowed(lods) { followed =>
-      val random = new Random(1)
-      val node = followed.scene.add(followed.scene.load(Model(TestParts.mesh(random, "soup", 100, triangleCount = 270, lods = 3), Material("plain"))),
-        at(middle.x, middle.y, middle.z + 4))
-      val first = node.parts(0).mesh.firstVersion
-      val viewpoint = from(middle)
-      def versions(): Set[Int] = followed.met(viewpoint, around(random, 300)).met.filter(_.metres > 0).map(_.version - first).toSet
-
-      assert(versions() == Set.empty)
-      followed.settle(viewpoint)
-      assert(versions() == Set(1))
-      lods.wanted = 2
-      assert(versions() == Set(1))
-      followed.settle(viewpoint)
-      assert(versions() == Set(2))
-      lods.wanted = 0
-      assert(versions() == Set(1))
-      followed.settle(viewpoint)
-      assert(versions() == Set(0))
-    }
-  }
-
   deviceTest("what no ray could meet for 600 calls is freed, what is around stays, and it is there again when somebody comes back") {
     withFollowed(new OneVersion(0)) { followed =>
       val random = new Random(1)

@@ -1,11 +1,13 @@
 package me.kright.prostor.smoke
 
+import me.kright.gametools.pga3d.geom.Pga3dViewWindow
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.view.*
 import me.kright.prostor.vulkan.*
 import me.kright.prostor.vulkan.VulkanTestData.withScope
 
 import scala.collection.immutable.ArraySeq
+import scala.util.Random
 
 class SmokeLampsSuite extends VulkanGlslSuite {
   private val eye = Pga3dPoint(203.3, 1.4, -541.9)
@@ -72,6 +74,94 @@ class SmokeLampsSuite extends VulkanGlslSuite {
       }
       info(shares.map(share => f"$share%.2f").mkString(" "))
       assert(shares.max / shares.min < 1.25 && Math.abs(shares.sum / shares.size - 1) < 0.15)
+    }
+  }
+
+  /** a layer of smoke over the ground, 23 m wide, and a beam along it */
+  private val layer = {
+    val random = new Random(3)
+    for (i <- -14 to 14; k <- -14 to 14) yield
+      TestPuffs.puff(Pga3dPoint(203.3 + 0.8 * i + random.between(-0.2, 0.2), random.between(0.6, 0.8), -541.9 + 0.8 * k + random.between(-0.2, 0.2)), radius = 1, amount = 0.5, random)
+  }
+  private val aimed = Pga3dPoint(203.3, 0.7, -541.9)
+  private val beam = TestLamp(aimed + Pga3dVector(-9, 0, -7), 1000, axis = Pga3dVector(0.8, 0, 0.6), cosine = 0.9)
+
+  /** straight down on [[layer]], as wide from each height */
+  private def above(metres: Double): Viewpoint = {
+    val eye = aimed + Pga3dVector(0.3, metres, 0.2)
+    val camera = Camera(eye, forward = -Pga3dVector.y, up = Pga3dVector(0.1, 0, 1), Pga3dViewWindow.symmetric(2 * Math.atan(6 / metres), aspect = 1.5))
+    Viewpoint(eye, ArraySeq(ViewGroup(camera, x = 0, y = 0, width = 1200, height = 800)))
+  }
+
+  private def waysOf(viewpoint: Viewpoint, wide: Int, high: Int): ArraySeq[SkyQuestion] =
+    for (y <- ArraySeq.range(0, high); x <- ArraySeq.range(0, wide)) yield
+      SkyQuestion(viewpoint.groups(0).cameras(0).towards((x + 0.5) / wide, (y + 0.5) / high).normalizedByNorm, place = viewpoint.position - viewpoint.origin, metres = 100)
+
+  /** the light of the smoke on a way that is in the beam, all of it by a lamp without edges being 1 */
+  private def shareInBeam(from: Pga3dPoint, way: Pga3dVector): Double = {
+    def density(at: Pga3dPoint): Double = layer.iterator.map { puff =>
+      val inside = 1 - (at - puff.center).normSquare / (puff.radius * puff.radius)
+      if (inside <= 0) 0 else puff.amount / (Puff.volume * Math.pow(puff.radius, 3)) * inside * inside
+    }.sum
+
+    val (nearest, step) = ((from.y - 1.8) / -way.y, 0.075 / -way.y)
+    var through = 1.0
+    var lit, all = 0.0
+    for (i <- 0 until 24) {
+      val at = from + way * (nearest + step * (i + 0.5))
+      val depth = density(at) * step
+      lit += through * depth * beam.luxAt(at)
+      all += through * depth * beam.copy(cosine = -2).luxAt(at)
+      through *= Math.exp(-depth)
+    }
+    lit / all
+  }
+
+  for ((name, settings, bounds) <- ArraySeq(("", SmokeSettings(), ArraySeq(10.0 -> 0.015, 25.0 -> 0.02, 50.0 -> 0.04)), (", by the settings of a weak card", SmokeSettings.light, ArraySeq(10.0 -> 0.02, 25.0 -> 0.05, 50.0 -> 0.08)));
+       (metres, most) <- bounds) {
+    deviceTest(s"from $metres m above the edge of a beam in smoke is that of the beam, without squares$name") {
+      val viewpoint = above(metres)
+      val asked = waysOf(viewpoint, wide = 60, high = 40)
+      val ArraySeq(part, all) = for (lamp <- ArraySeq(beam, beam.copy(cosine = -2))) yield
+        withScope(scope => scope(new TestSmoke(TestPuffs.motion(TestPuffs.smooth, layer), glsl, night, new TestLamps(ArraySeq(lamp)), settings)).given_(viewpoint, asked).map(_.y))
+      val wrong = asked.indices.map(i => part(i) / all(i) - shareInBeam(viewpoint.position, asked(i).direction))
+      val rms = Math.sqrt(wrong.map(share => share * share).sum / wrong.size)
+      info(f"rms $rms%.3f, ${wrong.map(_.abs).max}%.3f at most")
+      assert(rms < most)
+    }
+  }
+
+  /** of [[layer]], cd/m² */
+  private def meanFrom(smoke: TestSmoke, metres: Double): Double = {
+    val asked = waysOf(above(metres), wide = 24, high = 16)
+    smoke.given_(above(metres), asked).map(_.y).sum / asked.size
+  }
+
+  /** the largest second difference of the light while the eye goes up, by its mean */
+  private def jumpBetween(smoke: TestSmoke, low: Double, high: Double): Double = {
+    val onTheWay = ArraySeq.tabulate(100)(i => meanFrom(smoke, low + (high - low) * i / 99))
+    (1 until onTheWay.size - 1).map(i => Math.abs(onTheWay(i + 1) - 2 * onTheWay(i) + onTheWay(i - 1))).max / (onTheWay.sum / onTheWay.size)
+  }
+
+  deviceTest("smoke in the sun is as bright from high above as from near by, and does not jump as the eye goes up") {
+    val sunlit = new PlainEnvironment(Radiance(4000, 5000, 7000), Radiance(2000, 2000, 1800), DirectionalLight(Pga3dVector(0.5, 0.6, 0.4).normalizedByNorm, Illuminance(80_000, 76_000, 70_000)))
+    withScope { scope =>
+      val smoke = scope(new TestSmoke(TestPuffs.motion(TestPuffs.smooth, layer), glsl, sunlit, new TestLamps(ArraySeq.empty)))
+      val (near, far) = (meanFrom(smoke, 14), meanFrom(smoke, 50))
+      info(f"$near%.0f cd/m² from 14 m, $far%.0f from 50 m")
+      assert(Math.abs(far / near - 1) < 0.2)
+      val jump = jumpBetween(smoke, 4, 14)
+      info(f"the largest second difference is $jump%.4f")
+      assert(jump < 0.01)
+    }
+  }
+
+  deviceTest("nothing jumps where the finest cells give way to the next ones, by the settings of a weak card from 10 to 18 m above") {
+    withScope { scope =>
+      val smoke = scope(new TestSmoke(TestPuffs.motion(TestPuffs.smooth, layer), glsl, night, new TestLamps(ArraySeq(beam)), SmokeSettings.light))
+      val jump = jumpBetween(smoke, 10, 18)
+      info(f"the largest second difference is $jump%.4f, ${meanFrom(smoke, 10)}%.3f cd/m² from 10 m and ${meanFrom(smoke, 18)}%.3f from 18")
+      assert(jump < 0.01)
     }
   }
 

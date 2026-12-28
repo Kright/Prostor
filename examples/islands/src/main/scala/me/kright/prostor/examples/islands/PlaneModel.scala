@@ -29,8 +29,9 @@ object PlaneModel {
     def ofSide(side: Int): ArraySeq[MeshPart] = ArraySeq(
       MeshPart(Mesh.joined("wing", creamWing(side)*), cream),
       MeshPart(wing(side, "tip", ArraySeq(PlaneShape.aileron.to, 4.25, PlaneShape.span))(_.whole), red),
-      MeshPart(SolidMesh.bar("leg", Pga3dPoint(side * 0.75, -0.25, 0.85), Pga3dPoint(side * 1.0, -1.0, 0.95), 0.09), metal),
-      MeshPart(SolidMesh.cylinder("wheel", 0.24, 0.13, sides = 18).transformed(Placement.at(side * 1.05, -1.05, 0.95).toMatrix), dark))
+      MeshPart(leg(side), metal),
+      MeshPart(wheel(PlaneShape.hub(side), PlaneShape.wheelRadius, width = 0.13).onBone(wheelOf(side).ordinal), dark),
+      MeshPart(hubcap(side).onBone(wheelOf(side).ordinal), metal))
 
     // a node of its own: all that is in a node, and below it, is taken for moved when a mesh in it bends
     val propeller = Node("propeller", parts = ArraySeq(MeshPart(blades.onBone(PlaneBone.Propeller.ordinal), dark), MeshPart(disc, blur)))
@@ -39,7 +40,31 @@ object PlaneModel {
       Node("beam of the headlight", PlaneShape.headlight)),
       parts = ArraySeq(MeshPart(body, red), MeshPart(cowl, cream), MeshPart(spinner, metal), MeshPart(canopy, glass),
         MeshPart(Mesh.joined("fin", fin*), cream), MeshPart(Mesh.joined("tail", (tail(side = 1) ++ tail(side = -1))*), cream)) ++
-        ofSide(1) ++ ofSide(-1)))
+        ofSide(1) ++ ofSide(-1) ++ tailWheel(dark)))
+  }
+
+  /** its lower half goes into the upper one */
+  private def leg(side: Int)(using Arena): Mesh = {
+    val (top, foot) = (PlaneShape.legTop(side), Pga3dPoint(side * 1.0, -1.0, 0.95))
+    val middle = top + (foot - top) * 0.5
+    Mesh.joined("leg", onBody(SolidMesh.bar("sleeve", top, middle, 0.09)),
+      SolidMesh.bar("rod", middle, foot, 0.09).onBone((if (side > 0) PlaneBone.LeftLeg else PlaneBone.RightLeg).ordinal))
+  }
+
+  private def wheelOf(side: Int): PlaneBone = if (side > 0) PlaneBone.LeftWheel else PlaneBone.RightWheel
+
+  private def wheel(hub: Pga3dPoint, radius: Double, width: Double)(using Arena): Mesh = SolidMesh.cylinder("wheel", radius, width, sides = 18).transformed(Placement.at(hub.x, hub.y, hub.z).toMatrix)
+
+  /** a bar across the wheel, by which one sees that it turns */
+  private def hubcap(side: Int)(using Arena): Mesh = {
+    val hub = PlaneShape.hub(side)
+    SolidMesh.box("hubcap", hub.x - 0.07, hub.y - 0.03, hub.z - 0.15, hub.x + 0.07, hub.y + 0.03, hub.z + 0.15)
+  }
+
+  private def tailWheel(dark: Material)(using Arena): ArraySeq[MeshPart] = {
+    val hub = PlaneShape.tailHub
+    val fork = for (side <- Seq(-1, 1)) yield SolidMesh.bar("fork", Pga3dPoint(side * 0.05, 0.3, hub.z + 0.1), Pga3dPoint(side * 0.05, hub.y, hub.z), 0.03)
+    ArraySeq(MeshPart(Mesh.joined("fork", fork*).onBone(PlaneBone.TailLeg.ordinal), dark), MeshPart(wheel(hub, PlaneShape.tailWheelRadius, width = 0.06).onBone(PlaneBone.TailWheel.ordinal), dark))
   }
 
   private def onBody(mesh: Mesh)(using Arena): Mesh = mesh.onBone(PlaneBone.Body.ordinal)

@@ -2,6 +2,7 @@ package me.kright.prostor.examples.islands
 
 import me.kright.gametools.mathutil.MathUtil
 import me.kright.prostor.model.{HeightMap, RawImage}
+import me.kright.prostor.nature.Noise
 
 import java.lang.foreign.Arena
 import java.util.stream.IntStream

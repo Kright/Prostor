@@ -27,11 +27,11 @@ private[vulkan] final class VulkanCopies(commands: VkCommandBuffer) extends Auto
 
   def zeros(to: VulkanRawBuffer, toByte: Long, bytes: Long): Unit = vkCmdFillBuffer(commands, to.handle, toByte, bytes, 0)
 
-  /** one mip of one layer, its rows without gaps */
-  def bufferToImage(from: VulkanRawBuffer, fromByte: Long, to: VulkanImage, mip: Int, layer: Int): Unit = {
+  /** its rows without gaps */
+  def bufferToImage(write: VulkanUploadWrite, to: VulkanImage): Unit = {
     ofBufferAndImage.clear()
-    addBufferAndImage(fromByte, to, mip, layer, layerCount = 1)
-    vkCmdCopyBufferToImage(commands, from.handle, to.handle, VulkanImageUse.CopyDestination.layout, ofBufferAndImage.filled)
+    addBufferAndImage(write.fromByte, to, write.mip, write.layer, layerCount = 1, write.x, write.y, write.width, write.height)
+    vkCmdCopyBufferToImage(commands, write.from.nn.handle, to.handle, VulkanImageUse.CopyDestination.layout, ofBufferAndImage.filled)
   }
 
   /** mip after mip, in each layer after layer, without gaps */
@@ -40,7 +40,7 @@ private[vulkan] final class VulkanCopies(commands: VkCommandBuffer) extends Auto
     var toByte = 0L
     var mip = from.firstMip
     while (mip < from.firstMip + from.mipCount) {
-      addBufferAndImage(toByte, from.image, mip, from.firstLayer, from.layerCount)
+      addBufferAndImage(toByte, from.image, mip, from.firstLayer, from.layerCount, x = 0, y = 0, from.image.info.widthAt(mip), from.image.info.heightAt(mip))
       toByte += from.image.levelBytes(mip) * from.layerCount
       mip += 1
     }
@@ -95,10 +95,11 @@ private[vulkan] final class VulkanCopies(commands: VkCommandBuffer) extends Auto
 
   override def close(): Unit = scope.close()
 
-  private def addBufferAndImage(byte: Long, image: VulkanImage, mip: Int, firstLayer: Int, layerCount: Int): Unit = {
+  private def addBufferAndImage(byte: Long, image: VulkanImage, mip: Int, firstLayer: Int, layerCount: Int, x: Int, y: Int, width: Int, height: Int): Unit = {
     val region = ofBufferAndImage.next().bufferOffset(byte)
     partOf(image, mip, firstLayer, layerCount).copyInto(region, VkBufferImageCopy.IMAGESUBRESOURCE)
-    extentOf(image, mip).copyInto(region, VkBufferImageCopy.IMAGEEXTENT)
+    offset.set(x, y, 0).copyInto(region, VkBufferImageCopy.IMAGEOFFSET)
+    extent.set(width, height, 1).copyInto(region, VkBufferImageCopy.IMAGEEXTENT)
   }
 
   private def partOf(image: VulkanImage, mip: Int, firstLayer: Int, layerCount: Int): VkImageSubresourceLayers =

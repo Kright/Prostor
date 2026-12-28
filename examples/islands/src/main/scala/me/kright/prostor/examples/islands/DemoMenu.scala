@@ -3,25 +3,30 @@ package me.kright.prostor.examples.islands
 import imgui.ImGui
 import imgui.flag.{ImGuiCond, ImGuiSliderFlags, ImGuiWindowFlags}
 import me.kright.prostor.engine.{AppInspector, AppPanel, ProstorApp}
+import me.kright.prostor.examples.sounds.{Gamepad, MenuPad, SoundRows}
 import me.kright.prostor.sky.EarthSky
 import org.lwjgl.glfw.GLFW.{GLFW_KEY_M, GLFW_KEY_TAB}
 
 import scala.collection.immutable.ArraySeq
 
-/** All that there is to see and to try, by a click: Tab opens it over the flight, which goes on. */
-final class DemoMenu(app: ProstorApp, game: IslandsGame, sky: EarthSky) {
+/** All that there is to see and to try, by a click or the cross of a gamepad: Tab or Start opens it over the flight, which goes on. */
+final class DemoMenu(app: ProstorApp, game: IslandsGame, sky: EarthSky, pad: Gamepad) {
   var isOpen = false
+  private val navigation = new MenuPad(pad)
+  private val rowsOfSound = if (game.sound == null) null else new SoundRows(game.sound, PlaneSound.buses)
   private val visibility = Array(IslandsGame.visibility.toFloat / 1000)
   private val thickness = new Array[Float](1)
 
   /** between `nextFrame` and `draw`, before the camera is turned: the mouse is let go while the menu is open */
   def draw(): Unit = {
+    val wasOpen = isOpen
     if (app.input.wasPressed(GLFW_KEY_TAB)) isOpen = !isOpen
+    isOpen = navigation.turn(isOpen)
     val inspector = app.inspecting
     if (inspector != null) {
       if (app.input.wasPressed(GLFW_KEY_M)) turnScreen(inspector)
       // both have the same place
-      if (app.input.wasPressed(GLFW_KEY_TAB) && isOpen) inspector.show(AppPanel.Monitors, isShown = false)
+      if (isOpen && !wasOpen) inspector.show(AppPanel.Monitors, isShown = false)
     }
     if (isOpen) {
       app.input.needsPointer = true
@@ -68,6 +73,12 @@ final class DemoMenu(app: ProstorApp, game: IslandsGame, sky: EarthSky) {
       panel(inspector, AppPanel.Memory, "memory", "what lies on the card and whose it is")
       panel(inspector, AppPanel.Scene, "scene", "how many things there are, and how many are drawn")
       panel(inspector, AppPanel.Graph, "frame graph", "all passes with the images they read and leave (F2)")
+    }
+
+    if (rowsOfSound != null) {
+      ImGui.newLine()
+      rowsOfSound.draw(DemoMenu.names)
+      ImGui.sameLine()
     }
 
     row("flight")

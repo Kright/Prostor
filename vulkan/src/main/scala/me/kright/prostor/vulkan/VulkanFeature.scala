@@ -21,6 +21,8 @@ enum VulkanFeature(val vulkanName: String, val bits: ArraySeq[FeatureBit] = Arra
   case DrawIndirectCount extends VulkanFeature(FeatureBit(FeatureStruct.Vulkan12, "drawIndirectCount"))
   case MultiDrawIndirect extends VulkanFeature(FeatureBit(FeatureStruct.Core, "multiDrawIndirect"))
   case DepthClamp extends VulkanFeature(FeatureBit(FeatureStruct.Core, "depthClamp"))
+  /** [[VulkanBlend.PremultipliedByChannel]] */
+  case DualSourceBlend extends VulkanFeature(FeatureBit(FeatureStruct.Core, "dualSrcBlend"))
   case TextureCompressionBc extends VulkanFeature(FeatureBit(FeatureStruct.Core, "textureCompressionBC"))
   case SamplerAnisotropy extends VulkanFeature(FeatureBit(FeatureStruct.Core, "samplerAnisotropy"))
   case PipelineStatistics extends VulkanFeature(FeatureBit(FeatureStruct.Core, "pipelineStatisticsQuery"))

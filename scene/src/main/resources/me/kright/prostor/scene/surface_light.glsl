@@ -1,4 +1,5 @@
 // gives: Reflector surfaceReflector(Surface s, SurfacePoint at, float roughness, out float behind)
+// gives: vec3 tintOf(Surface s)
 // gives: vec3 surfaceLight(Surface s, Reflector r, vec3 mirrored, vec3 place, vec3 triangle, vec3 pixelX, vec3 pixelY)
 // takes: brdf, environment, lighting, scene_push, surface
 
@@ -17,6 +18,11 @@ Reflector surfaceReflector(Surface s, SurfacePoint at, float roughness, out floa
   }
   r = withLightThrough(r, s.diffuseTransmission, s.diffuseTransmissionColor);
   return withRoughBase(r, s.diffuseRoughness);
+}
+
+// What a pane lets through is as its base, so by channel it is `behind` times this, whose mean is 1.
+vec3 tintOf(Surface s) {
+  return s.color / max(dot(s.color, vec3(1.0 / 3.0)), 1e-9);
 }
 
 // cd/m2 before the air, but for its own glow; mirrored: cd/m2 that come along the mirrored ray, the rest as `lampLight` takes it

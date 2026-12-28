@@ -1,7 +1,7 @@
 package me.kright.prostor.examples.islands
 
 import me.kright.gametools.flatarray.FlatArray
-import me.kright.gametools.pga3d.Pga3dPoint
+import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.model.Placement
 
 import scala.collection.immutable.ArraySeq
@@ -22,6 +22,23 @@ final class PlaneBones {
     put(PlaneBone.Rudder, PlaneBones.rudder.turned(PlaneBones.rudderMost * stick.yaw))
     putWing(PlaneBones.wingRoot.turned(raised), PlaneBones.leftAileron.turned(-rolled), PlaneBone.LeftWing, PlaneBone.LeftAileron, PlaneBone.LeftAileronOfWing)
     putWing(PlaneBones.wingRoot.turned(-raised), PlaneBones.rightAileron.turned(rolled), PlaneBone.RightWing, PlaneBone.RightAileron, PlaneBone.RightAileronOfWing)
+  }
+
+  /** @param steered radians of the wheel at the tail, to the left */
+  def setWheels(gear: Undercarriage, steered: Double): Unit = {
+    def goingIn(way: Pga3dVector, wheel: Wheel): Placement = {
+      val move = way * (wheel.pressed / way.y)
+      Placement.at(move.x, move.y, move.z)
+    }
+
+    for ((side, wheel, leg, ofWheel) <- PlaneBones.mainWheels(gear)) {
+      val in = goingIn(PlaneShape.legTop(side) - PlaneShape.hub(side), wheel)
+      put(leg, in)
+      put(ofWheel, in * PlaneBones.axle(wheel).turned(wheel.turned))
+    }
+    val tail = goingIn(Pga3dVector(0, 1, 0), gear.tail) * PlaneBones.pivot.turned(steered)
+    put(PlaneBone.TailLeg, tail)
+    put(PlaneBone.TailWheel, tail * PlaneBones.axle(gear.tail).turned(gear.tail.turned))
   }
 
   private def putWing(wing: Placement, aileron: Placement, ofWing: PlaneBone, ofAileron: PlaneBone, ofBoth: PlaneBone): Unit = {
@@ -48,7 +65,14 @@ object PlaneBones {
   private val leftElevator = Hinge(PlaneShape.tail(PlaneShape.elevator.from).hinge, PlaneShape.tail(PlaneShape.elevator.to).hinge)
   private val rudder = Hinge(PlaneShape.fin(PlaneShape.rudder.from).hinge, PlaneShape.fin(PlaneShape.rudder.to).hinge)
   private val shaft = Hinge(Pga3dPoint(0, 0, 0), Pga3dPoint(0, 0, 1))
+  private val pivot = Hinge(PlaneShape.tailHub, PlaneShape.tailHub + Pga3dVector(0, 1, 0))
   private val wingRoot = Hinge(Pga3dPoint(0, -0.28, 0), Pga3dPoint(0, -0.28, 1))
+
+  /** about it a wheel that rolls ahead turns by more than 0 */
+  private def axle(wheel: Wheel): Hinge = Hinge(wheel.hub, wheel.hub + Pga3dVector(1, 0, 0))
+
+  private def mainWheels(gear: Undercarriage): ArraySeq[(side: Int, wheel: Wheel, leg: PlaneBone, ofWheel: PlaneBone)] =
+    ArraySeq((side = 1, wheel = gear.left, leg = PlaneBone.LeftLeg, ofWheel = PlaneBone.LeftWheel), (side = -1, wheel = gear.right, leg = PlaneBone.RightLeg, ofWheel = PlaneBone.RightWheel))
 
   /** how much of a vertex of a wing, or of an aileron, goes with the bent wing and not with the one at rest: so its length is a parabola */
   def shareOfBent(x: Double): Double = Math.min(1, Math.abs(x) / PlaneShape.span)

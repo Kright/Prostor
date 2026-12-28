@@ -124,9 +124,13 @@ class ProstorAppWindowSuite extends ProstorAppTests, AppWindowTests {
       app.settings = app.settings.copy(rateLimit = 25, variableRate = true)
       turns(app, 2)
       val (time, begun) = (app.time, System.nanoTime())
-      turns(app, 10)
+      val held = for (_ <- 0 until 10) yield {
+        turns(app, 1)
+        app.dt
+      }
       val passed = (System.nanoTime() - begun) / 1e9
-      assert(passed > 9 * 0.04 && app.dt >= 0.0399 && Math.abs(app.time - time - passed) < 0.1)
+      // the median: a thread that is held up between the limit and the clock makes one frame longer and the next as much shorter
+      assert(passed > 9 * 0.04 && held.sorted.apply(5) >= 0.0399 && Math.abs(app.time - time - passed) < 0.1)
       val times = for (i <- 0 until 22) yield {
         if (i % 2 == 1) Thread.sleep(48)
         turns(app, 1)

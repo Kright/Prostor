@@ -283,4 +283,49 @@ class VulkanUploadsSuite extends VulkanDeviceSuite {
     // the layer names a device that outlives its instance
     instance.close()
   }
+
+  deviceTest("rectangles are written into a layer of an image and the rest of it stays, in one submit and in the next") {
+    withScope { scope =>
+      val image = scope(new VulkanImage(VulkanImageInfo("test/parts", VulkanFormat.R32Float, 16, 8, layers = 2)))
+      val expected = Array.tabulate(8, 16)((y, x) => 100f * y + x)
+
+      def write(x: Int, y: Int, width: Int, height: Int, of: Float): Unit = {
+        device.uploads.fillPart(image, x, y, width, height, layer = 1) { write =>
+          for (i <- 0 until width * height) write.segment.set(ValueLayout.JAVA_FLOAT, write.offset + 4L * i, of + i)
+        }
+        for (i <- 0 until width * height) expected(y + i / width)(x + i % width) = of + i
+      }
+
+      def isAsExpected: Boolean = {
+        val read = scope(new VulkanReadback("test/read", image.view(layers = 1 to 1).bytes))
+        device.queue.run("test/read")(_.read(image.view(layers = 1 to 1), read))
+        val floats = read.await()
+        (for (y <- 0 until 8; x <- 0 until 16) yield floats.get(ValueLayout.JAVA_FLOAT, 4L * (16 * y + x)) == expected(y)(x)).forall(identity)
+      }
+
+      for (layer <- 0 until 2) device.uploads.fill(image, mip = 0, layer) { write =>
+        for (i <- 0 until 128) write.segment.set(ValueLayout.JAVA_FLOAT, write.offset + 4L * i, 100f * (i / 16) + i % 16)
+      }
+      write(x = 3, y = 2, width = 5, height = 4, of = 1000)
+      write(x = 6, y = 4, width = 10, height = 4, of = 2000)
+      assert(isAsExpected)
+      write(x = 0, y = 0, width = 16, height = 1, of = 3000)
+      write(x = 15, y = 7, width = 1, height = 1, of = 4000)
+      assert(isAsExpected)
+    }
+  }
+
+  deviceTest("a rectangle that is not inside of an image is refused, and one of a compressed image") {
+    withScope { scope =>
+      val image = scope(new VulkanImage(VulkanImageInfo("test/parts", VulkanFormat.Rgba8, 16, 8, mipLevels = 2)))
+      for ((x, y, width, height) <- Seq((-1, 0, 4, 4), (0, 0, 9, 4), (5, 0, 4, 4), (0, 1, 4, 4), (0, 0, 0, 4), (0, 0, Int.MaxValue, 1))) {
+        val refused = intercept[IllegalArgumentException](device.uploads.fillPart(image, x, y, width, height, mip = 1)(_ => ()))
+        assert(refused.getMessage.contains(s"an upload of ${width}x$height texels to $x, $y of mip 1 of test/parts, which is 8x4 there"))
+      }
+      if (device.has(VulkanFeature.TextureCompressionBc)) {
+        val blocks = scope(new VulkanImage(VulkanImageInfo("test/blocks", VulkanFormat.Bc7, 16, 16)))
+        assert(intercept[IllegalArgumentException](device.uploads.fillPart(blocks, 0, 0, 4, 4)(_ => ())).getMessage.contains("test/blocks, whose format Bc7 is of blocks"))
+      }
+    }
+  }
 }

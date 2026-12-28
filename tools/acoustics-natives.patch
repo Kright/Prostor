@@ -1,0 +1,1857 @@
+diff --git a/core/CMakeLists.txt b/core/CMakeLists.txt
+index 5f9bb6a..b6c1253 100644
+--- a/core/CMakeLists.txt
++++ b/core/CMakeLists.txt
+@@ -12,6 +12,8 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++# Changed for Prostor: GCC builds for Windows too, and MySOFA is left out.
++
+ cmake_minimum_required(VERSION 3.17)
+ 
+ project(Phonon VERSION 4.8.1)
+@@ -123,7 +125,9 @@ endif()
+ #
+ 
+ # Windows flags
+-if (IPL_OS_WINDOWS)
++if (IPL_OS_WINDOWS AND NOT MSVC)
++    add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
++elseif (IPL_OS_WINDOWS)
+     add_compile_definitions(
+         WIN32
+         WINDOWS
+@@ -162,9 +166,6 @@ if (IPL_OS_LINUX)
+     if (IPL_CPU_X86)
+         add_compile_options(-m32 -mfpmath=sse -march=native)
+     endif()
+-    if (STEAMAUDIO_ENABLE_AVX)
+-        add_compile_options(-fabi-version=6)
+-    endif()
+ endif()
+ 
+ # macOS flags
+@@ -244,7 +245,7 @@ if (STEAMAUDIO_ENABLE_MKL)
+     endif()
+ endif()
+ 
+-find_package(MySOFA REQUIRED)
++add_definitions(-DIPL_DISABLE_SOFA)
+ find_package(FlatBuffers REQUIRED)
+ 
+ if (STEAMAUDIO_ENABLE_EMBREE)
+diff --git a/core/src/core/CMakeLists.txt b/core/src/core/CMakeLists.txt
+index bff7f30..a6c5060 100644
+--- a/core/src/core/CMakeLists.txt
++++ b/core/src/core/CMakeLists.txt
+@@ -12,6 +12,8 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++# Changed for Prostor: GCC builds for Windows too, MySOFA is left out, and there are prostor_flight, prostor_flush, prostor_late and prostor_shadow.
++
+ include(SteamAudioHelpers)
+ 
+ #
+@@ -195,8 +197,6 @@ add_library(core OBJECT
+     profiler.cpp
+     context.h
+     context.cpp
+-    library.h
+-    library.cpp
+ 
+     array.h
+     containers.h
+@@ -246,8 +246,6 @@ add_library(core OBJECT
+     panning_effect.cpp
+     hrtf_map.h
+     hrtf_map.cpp
+-    sofa_hrtf_map.h
+-    sofa_hrtf_map.cpp
+     hrtf_database.h
+     hrtf_database.cpp
+     overlap_add_convolution_effect.h
+@@ -326,6 +324,13 @@ add_library(core OBJECT
+     impulse_response.cpp
+     reconstructor.h
+     reconstructor.cpp
++    prostor_flight.h
++    prostor_flight.cpp
++    prostor_flush.h
++    prostor_late.h
++    prostor_late.cpp
++    prostor_shadow.h
++    prostor_shadow.cpp
+ 
+     reverb_estimator.h
+     reverb_estimator.cpp
+@@ -465,7 +470,7 @@ if (STEAMAUDIO_PROFILING_TOOL STREQUAL "None")
+     )
+ endif()
+ 
+-if (IPL_OS_WINDOWS)
++if (MSVC)
+     target_sources(core PRIVATE
+         ${CMAKE_CURRENT_BINARY_DIR}/phonon.rc
+     )
+@@ -513,7 +518,7 @@ if (STEAMAUDIO_ENABLE_AVX)
+         float8_delay.cpp
+         float8_reverb_effect.cpp
+     )
+-	if (IPL_OS_WINDOWS)
++	if (MSVC)
+         set_source_files_properties(
+             float8_iir.cpp
+             float8_delay.cpp
+@@ -592,7 +597,7 @@ endif()
+ # This is needed so we can include generated headers
+ target_include_directories(core PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+ 
+-if (IPL_OS_WINDOWS)
++if (MSVC)
+     target_link_libraries(core PUBLIC delayimp)
+ elseif (IPL_OS_LINUX)
+     target_link_libraries(core PUBLIC m dl pthread)
+@@ -621,7 +626,6 @@ elseif (FFT_LIBRARY STREQUAL "PFFFT")
+     target_link_libraries(core PUBLIC PFFFT::PFFFT)
+ endif()
+ 
+-target_link_libraries(core PUBLIC MySOFA::MySOFA)
+ add_dependencies(core fbschemas)
+ 
+ if (STEAMAUDIO_ENABLE_EMBREE)
+@@ -678,7 +682,7 @@ if (IPL_OS_LINUX)
+     target_link_options(phonon PRIVATE -Wl,--exclude-libs,ALL)
+ endif()
+ 
+-if (IPL_OS_WINDOWS AND IPL_CPU_X64 AND BUILD_SHARED_LIBS)
++if (MSVC AND IPL_CPU_X64 AND BUILD_SHARED_LIBS)
+     set_target_properties(phonon PROPERTIES LINK_FLAGS "/DELAYLOAD:opencl.dll /DELAYLOAD:gpuutilities.dll /DELAYLOAD:trueaudionext.dll")
+ endif()
+ 
+diff --git a/core/src/core/api_simulator.cpp b/core/src/core/api_simulator.cpp
+index 493446f..275d13a 100644
+--- a/core/src/core/api_simulator.cpp
++++ b/core/src/core/api_simulator.cpp
+@@ -14,8 +14,11 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: its rays do not wait for numbers next to 0.
++
+ #include "simulation_data.h"
+ #include "simulation_manager.h"
++#include "prostor_flush.h"
+ using namespace ipl;
+ 
+ #include "phonon.h"
+@@ -186,6 +189,7 @@ void CSimulator::runReflections()
+     if (!_simulator)
+         return;
+ 
++    const FlushToZero flush;
+     _simulator->simulateIndirect();
+ }
+ 
+diff --git a/core/src/core/avx_float8.h b/core/src/core/avx_float8.h
+index 7a34b48..bed7d04 100644
+--- a/core/src/core/avx_float8.h
++++ b/core/src/core/avx_float8.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: what is asked to be aligned need not be, for some tables are not; GCC has these operators on Windows too.
++
+ #pragma once
+ 
+ #if defined(IPL_ENABLE_FLOAT8)
+@@ -56,7 +58,7 @@ namespace float8
+ 
+     inline IPL_FLOAT8_ATTR float8_t load(const float* p)
+     {
+-        return _mm256_load_ps(p);
++        return _mm256_loadu_ps(p);
+     }
+ 
+     inline IPL_FLOAT8_ATTR float8_t loadu(const float* p)
+@@ -67,7 +69,7 @@ namespace float8
+     inline IPL_FLOAT8_ATTR void store(float* p,
+                       float8_t x)
+     {
+-        return _mm256_store_ps(p, x);
++        return _mm256_storeu_ps(p, x);
+     }
+ 
+     inline IPL_FLOAT8_ATTR void storeu(float* p,
+@@ -130,7 +132,7 @@ namespace float8
+     }
+ }
+ 
+-#if defined(IPL_OS_WINDOWS)
++#if defined(_MSC_VER)
+ inline float8_t operator+(float8_t a,
+                           float8_t b)
+ {
+diff --git a/core/src/core/binaural_effect.cpp b/core/src/core/binaural_effect.cpp
+index c222cc6..685f5fe 100644
+--- a/core/src/core/binaural_effect.cpp
++++ b/core/src/core/binaural_effect.cpp
+@@ -12,9 +12,12 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ 
++// Changed for Prostor: it does not wait for numbers next to 0.
++
+ #include "binaural_effect.h"
+ 
+ #include "profiler.h"
++#include "prostor_flush.h"
+ #include "window_function.h"
+ 
+ namespace ipl {
+@@ -51,6 +54,8 @@ AudioEffectState BinauralEffect::apply(const BinauralEffectParams& params,
+ 
+     PROFILE_FUNCTION();
+ 
++    const FlushToZero flush;
++
+     if (mHRIRSize != params.hrtf->numSamples())
+     {
+         init(*params.hrtf);
+diff --git a/core/src/core/energy_field.cpp b/core/src/core/energy_field.cpp
+index 838904d..c1b411f 100644
+--- a/core/src/core/energy_field.cpp
++++ b/core/src/core/energy_field.cpp
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: bins of 5 ms.
++
+ #include "energy_field.h"
+ 
+ #include "array_math.h"
+@@ -26,7 +28,7 @@ namespace ipl {
+ // EnergyField
+ // --------------------------------------------------------------------------------------------------------------------
+ 
+-const float EnergyField::kBinDuration = 1e-2f;
++const float EnergyField::kBinDuration = 5e-3f;
+ 
+ EnergyField::EnergyField(float duration,
+                          int order)
+diff --git a/core/src/core/float4.h b/core/src/core/float4.h
+index a221372..f3e8997 100644
+--- a/core/src/core/float4.h
++++ b/core/src/core/float4.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: GCC has these operators on Windows too.
++
+ #pragma once
+ 
+ #include "platform.h"
+@@ -41,7 +43,7 @@ namespace float4
+ 
+ }
+ 
+-#if defined(IPL_OS_WINDOWS)
++#if defined(_MSC_VER)
+ 
+ namespace ipl {
+ 
+diff --git a/core/src/core/hrtf_map.cpp b/core/src/core/hrtf_map.cpp
+index c2abf58..c49651e 100644
+--- a/core/src/core/hrtf_map.cpp
++++ b/core/src/core/hrtf_map.cpp
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: levelBass.
++
+ #include "hrtf_map.h"
+ 
+ #include "error.h"
+@@ -26,6 +28,44 @@ extern ipl::byte_t gDefaultHrtfData[];
+ 
+ namespace ipl {
+ 
++// A wave of metres goes round a head as if it were not there, so its bass is as loud in both ears from everywhere. In what was measured it is louder in the far ear,
++// by 5 dB at 60 Hz, and all is upside down. The sum of a response is its gain at 0 Hz: what it is short of the mean is added as a low-pass with a corner at 250 Hz.
++static void levelBass(Array<float, 3>& hrir, int samplingRate)
++{
++    const auto numResponses = static_cast<int>(hrir.size(0) * hrir.size(1));
++    const auto numSamples = static_cast<int>(hrir.size(2));
++    const auto decay = samplingRate / (2.0 * Math::kPi * 255.0);
++
++    std::vector<double> lowPass(numSamples);
++    auto lowPassSum = 0.0;
++    for (auto k = 0; k < numSamples; ++k)
++    {
++        lowPass[k] = (k + 1) * ::exp(-k / decay);
++        lowPassSum += lowPass[k];
++    }
++
++    std::vector<double> sums(numResponses, 0.0);
++    auto mean = 0.0;
++    for (auto i = 0; i < numResponses; ++i)
++    {
++        const auto response = hrir.flatData() + i * numSamples;
++        for (auto k = 0; k < numSamples; ++k)
++        {
++            sums[i] += response[k];
++        }
++        mean += sums[i] / numResponses;
++    }
++
++    for (auto i = 0; i < numResponses; ++i)
++    {
++        const auto response = hrir.flatData() + i * numSamples;
++        for (auto k = 0; k < numSamples; ++k)
++        {
++            response[k] = static_cast<float>(-(response[k] + (mean - sums[i]) * lowPass[k] / lowPassSum));
++        }
++    }
++}
++
+ // --------------------------------------------------------------------------------------------------------------------
+ // HRTFMap
+ // --------------------------------------------------------------------------------------------------------------------
+@@ -71,6 +111,7 @@ HRTFMap::HRTFMap(int samplingRate, const uint8_t* hrtfData /* = nullptr */)
+ 
+     auto bytesToSkipAfter = loadNumSamplesForSamplingRate(readPointer, samplingRate);
+     loadHRIRs(readPointer);
++    levelBass(mHRIR, samplingRate);
+     readPointer += bytesToSkipAfter;
+ 
+     loadAmbisonicsHRIRs(readPointer, samplingRate);
+diff --git a/core/src/core/overlap_save_convolution_effect.cpp b/core/src/core/overlap_save_convolution_effect.cpp
+index 8f9693e..2019eff 100644
+--- a/core/src/core/overlap_save_convolution_effect.cpp
++++ b/core/src/core/overlap_save_convolution_effect.cpp
+@@ -14,11 +14,14 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: a response is folded as far as there is something in it, and nothing waits for numbers next to 0.
++
+ #include "overlap_save_convolution_effect.h"
+ 
+ #include "array_math.h"
+ #include "float4.h"
+ #include "math_functions.h"
++#include "prostor_flush.h"
+ #include "profiler.h"
+ 
+ namespace ipl {
+@@ -42,6 +45,7 @@ OverlapSaveFIR::OverlapSaveFIR(int numChannels,
+ void OverlapSaveFIR::reset()
+ {
+     memset(mData.flatData(), 0, mData.totalSize() * sizeof(complex_t));
++    numHeardBlocks = 0;
+ }
+ 
+ void OverlapSaveFIR::copy(const OverlapSaveFIR& src, OverlapSaveFIR& dst)
+@@ -49,6 +53,7 @@ void OverlapSaveFIR::copy(const OverlapSaveFIR& src, OverlapSaveFIR& dst)
+     auto numChannelsToCopy = std::min(src.numChannels(), dst.numChannels());
+     auto numBlocksToCopy = std::min(src.numBlocks(), dst.numBlocks());
+     auto numSpectrumSamplesToCopy = std::min(src.numSpectrumSamples(), dst.numSpectrumSamples());
++    dst.numHeardBlocks = std::min(src.numHeardBlocks, dst.numBlocks());
+ 
+     for (auto i = 0; i < numChannelsToCopy; ++i)
+     {
+@@ -62,6 +67,7 @@ void OverlapSaveFIR::copy(const OverlapSaveFIR& src, OverlapSaveFIR& dst)
+ void OverlapSaveFIR::swap(OverlapSaveFIR& a, OverlapSaveFIR& b)
+ {
+     a.mData.swap(b.mData);
++    std::swap(a.numHeardBlocks, b.numHeardBlocks);
+ }
+ 
+ 
+@@ -100,7 +106,11 @@ void OverlapSavePartitioner::partition(const ImpulseResponse& ir,
+                 break;
+ 
+             memcpy(mTempIRBlock.data(), &ir[i][j * mFrameSize], numSamplesToCopy * sizeof(float));
++            if (std::all_of(mTempIRBlock.data(), mTempIRBlock.data() + mFrameSize, [](float sample) { return sample == 0.0f; }))
++                continue;
++
+             mFFT.applyForward(mTempIRBlock.data(), fftIR[i][j]);
++            fftIR.numHeardBlocks = std::max(fftIR.numHeardBlocks, j + 1);
+         }
+     }
+ }
+@@ -147,6 +157,7 @@ AudioEffectState OverlapSaveConvolutionEffect::apply(const OverlapSaveConvolutio
+ 
+     PROFILE_FUNCTION();
+ 
++    const FlushToZero flush;
+     auto crossfade = apply(params, in);
+ 
+     for (auto i = 0; i < params.numChannels; ++i)
+@@ -215,7 +226,7 @@ bool OverlapSaveConvolutionEffect::apply(const OverlapSaveConvolutionEffectParam
+         mFFTWet.zero();
+         for (auto i = 0; i < params.numChannels; ++i)
+         {
+-            for (auto j = 0; j < numBlocks; ++j)
++            for (auto j = 0; j < params.fftIR->readBuffer->numHeardBlocks; ++j)
+             {
+                 auto index = static_cast<int>((mDryBlockIndex + j) % mFFTDryBlocks.size(0));
+                 ArrayMath::multiplyAccumulate(static_cast<int>(mFFTDryBlocks.size(1)), mFFTDryBlocks[index], (*params.fftIR->readBuffer)[i][j], mFFTWet[i]);
+@@ -225,7 +236,7 @@ bool OverlapSaveConvolutionEffect::apply(const OverlapSaveConvolutionEffectParam
+         mPrevFFTWet.zero();
+         for (auto i = 0; i < params.numChannels; ++i)
+         {
+-            for (auto j = 0; j < numBlocks; ++j)
++            for (auto j = 0; j < mPrevFFTIR->numHeardBlocks; ++j)
+             {
+                 auto index = static_cast<int>((mDryBlockIndex + j) % mFFTDryBlocks.size(0));
+                 ArrayMath::multiplyAccumulate(static_cast<int>(mFFTDryBlocks.size(1)), mFFTDryBlocks[index], (*mPrevFFTIR)[i][j], mPrevFFTWet[i]);
+@@ -239,7 +250,7 @@ bool OverlapSaveConvolutionEffect::apply(const OverlapSaveConvolutionEffectParam
+         mFFTWet.zero();
+         for (auto i = 0; i < params.numChannels; ++i)
+         {
+-            for (auto j = 0; j < numBlocks; ++j)
++            for (auto j = 0; j < mPrevFFTIR->numHeardBlocks; ++j)
+             {
+                 auto index = static_cast<int>((mDryBlockIndex + j) % mFFTDryBlocks.size(0));
+                 ArrayMath::multiplyAccumulate(static_cast<int>(mFFTDryBlocks.size(1)), mFFTDryBlocks[index], (*mPrevFFTIR)[i][j], mFFTWet[i]);
+diff --git a/core/src/core/overlap_save_convolution_effect.h b/core/src/core/overlap_save_convolution_effect.h
+index d24426b..237dfff 100644
+--- a/core/src/core/overlap_save_convolution_effect.h
++++ b/core/src/core/overlap_save_convolution_effect.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: a response is folded as far as there is something in it.
++
+ #pragma once
+ 
+ #include "audio_buffer.h"
+@@ -30,6 +32,9 @@ namespace ipl {
+ class OverlapSaveFIR
+ {
+ public:
++    // After so many blocks it is silent in all channels.
++    int numHeardBlocks = 0;
++
+     OverlapSaveFIR(int numChannels,
+                    int irSize,
+                    int frameSize);
+diff --git a/core/src/core/pch.h b/core/src/core/pch.h
+index 56e5f23..51d0206 100644
+--- a/core/src/core/pch.h
++++ b/core/src/core/pch.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: MySOFA is left out, and what only Visual C++ has; GCC wants <locale>.
++
+ #pragma once
+ 
+ #include <assert.h>
+@@ -71,10 +73,13 @@
+ #if defined(IPL_OS_WINDOWS)
+ #ifdef __cplusplus
+ #include <codecvt>
++#include <locale>
+ #endif
+ #include <Windows.h>
++#if defined(_MSC_VER)
+ #include <delayimp.h>
+ #endif
++#endif
+ 
+ #if defined(IPL_OS_MACOSX)
+ #include <mach-o/dyld.h>
+@@ -105,7 +110,6 @@
+ #include <ffts.h>
+ #endif
+ 
+-#include <mysofa.h>
+ 
+ #ifdef __cplusplus
+ #include <flatbuffers/flatbuffers.h>
+diff --git a/core/src/core/prostor_flight.cpp b/core/src/core/prostor_flight.cpp
+new file mode 100644
+index 0000000..d1129da
+--- /dev/null
++++ b/core/src/core/prostor_flight.cpp
+@@ -0,0 +1,68 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#include "prostor_flight.h"
++
++#include "prostor_late.h"
++#include "simulation_manager.h"
++using namespace ipl;
++
++#include "util.h"
++
++#define STEAMAUDIO_SKIP_API_FUNCTIONS
++#include "phonon_interfaces.h"
++#include "api_context.h"
++#include "api_simulator.h"
++
++IPLfloat32 IPLCALL iplSimulatorGetFlights(IPLSimulator simulator,
++                                          IPLint32 numTimes,
++                                          IPLFlight* flights)
++{
++    auto _simulator = static_cast<api::CSimulator*>(reinterpret_cast<api::ISimulator*>(simulator))->mHandle.get();
++    const auto& found = _simulator->flights();
++
++    for (auto i = 0; i < numTimes; ++i)
++    {
++        flights[i] = (i < static_cast<int>(found.size())) ? found[i] : IPLFlight{};
++    }
++    return closure(found);
++}
++
++void IPLCALL iplSourceGetEnergies(IPLSource source,
++                                  IPLint32 numTimes,
++                                  IPLfloat32* energies)
++{
++    const auto& _source = *static_cast<api::CSource*>(reinterpret_cast<api::ISource*>(source))->mHandle.get();
++    const auto& field = *_source.reflectionState.accumEnergyField;
++    const auto binsOfPart = static_cast<int>(roundf(IPL_FLIGHT_APART / EnergyField::kBinDuration));
++
++    for (auto i = 0; i < numTimes; ++i)
++    {
++        for (auto band = 0; band < Bands::kNumBands; ++band)
++        {
++            auto energy = 0.0f;
++            for (auto bin = i * binsOfPart; bin < std::min((i + 1) * binsOfPart, field.numBins()); ++bin)
++            {
++                const auto metres = PropagationMedium::kSpeedOfSound * (bin + 0.5f) * EnergyField::kBinDuration;
++                const auto air = _source.reflectionInputs.airAbsorptionModel.evaluate(metres, band);
++                energy += field[0][band][bin] * air * air;
++            }
++
++            // as in Reconstructor::reconstruct: the first harmonic, and 4 pi for a sound that has 1 a metre away
++            energies[i * Bands::kNumBands + band] = energy * sqrtf(4.0f * Math::kPi) * 4.0f * Math::kPi;
++        }
++    }
++}
+diff --git a/core/src/core/prostor_flight.h b/core/src/core/prostor_flight.h
+new file mode 100644
+index 0000000..e5a47ab
+--- /dev/null
++++ b/core/src/core/prostor_flight.h
+@@ -0,0 +1,56 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#pragma once
++
++#include "phonon.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/** Seconds from one time to the next; the first is the middle of the first part. */
++#define IPL_FLIGHT_APART 0.05f
++
++/** What still flies among the walls at some times after a sound at the listener that sends 1. What has left into the open is not in it, the air takes nothing. */
++typedef struct {
++    /** Its energy were the walls perfect mirrors. */
++    IPLfloat32 share;
++
++    /** Its energy in each band. */
++    IPLfloat32 energy[IPL_NUM_BANDS];
++
++    /** `share` times where it is from the listener. */
++    IPLVector3 place;
++
++    /** And times the squares of that: xx, yy, zz, xy, xz, yz. */
++    IPLfloat32 squares[6];
++} IPLFlight;
++
++/** By the rays of the last run.
++
++    \param  flights     As many as `numTimes`; those after the duration are 0.
++    \return 1 for a closed place or a long tube, 0 for a street. */
++IPLAPI IPLfloat32 IPLCALL iplSimulatorGetFlights(IPLSimulator simulator, IPLint32 numTimes, IPLFlight* flights);
++
++/** What the last runs found of a source, for each part of IPL_FLIGHT_APART after the sound itself: energy over that of the sound a metre away. The air has taken its share.
++
++    \param  energies    One for each band of each of `numTimes` parts. */
++IPLAPI void IPLCALL iplSourceGetEnergies(IPLSource source, IPLint32 numTimes, IPLfloat32* energies);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/core/src/core/prostor_flush.h b/core/src/core/prostor_flush.h
+new file mode 100644
+index 0000000..db5ba43
+--- /dev/null
++++ b/core/src/core/prostor_flush.h
+@@ -0,0 +1,49 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#pragma once
++
++#include <xmmintrin.h>
++
++namespace ipl {
++
++// Numbers under 1e-38 are taken for 0 by this thread as long as one of these lives. A filter or a sound that has died away leaves them behind, and some processors need a hundred times as long for each:
++// a block of echoes took 6 ms in place of 0.1. Whoever calls gets their own mode back, for Java has none but the exact one.
++class FlushToZero
++{
++public:
++    FlushToZero()
++        : mBefore(_mm_getcsr())
++    {
++        _mm_setcsr(mBefore | kFlushResults | kFlushOperands);
++    }
++
++    ~FlushToZero()
++    {
++        _mm_setcsr(mBefore);
++    }
++
++    FlushToZero(const FlushToZero&) = delete;
++    FlushToZero& operator=(const FlushToZero&) = delete;
++
++private:
++    static const unsigned int kFlushResults = 0x8000;
++    static const unsigned int kFlushOperands = 0x0040;
++
++    unsigned int mBefore;
++};
++
++}
+diff --git a/core/src/core/prostor_late.cpp b/core/src/core/prostor_late.cpp
+new file mode 100644
+index 0000000..4ade155
+--- /dev/null
++++ b/core/src/core/prostor_late.cpp
+@@ -0,0 +1,150 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#include "prostor_late.h"
++
++#include "propagation_medium.h"
++#include "sh.h"
++
++namespace ipl {
++
++// A second, of what leaves: a long tube 1, a street 8, a garage without its gate 12.
++static const float kClosed = 2.5f;
++static const float kOpen = 6.0f;
++
++// Of the directions, that meet a wall at all: a tube 0.99, a street 0.6, a single wall a half, and what flies long before that leaves late.
++static const float kWalled = 0.95f;
++static const float kUnwalled = 0.75f;
++
++// Times between two looks at it.
++static const int kApart = 5;
++
++// Seconds, from which on the rays are fewer and the place is filled, and until which.
++static const float kFrom = 0.05f;
++static const float kUntil = 0.15f;
++
++// Until which the rays tell how much of a source comes into the place at all.
++static const float kHeard = 0.4f;
++
++static const float kLeast = 1e-20f;
++
++float closure(const vector<IPLFlight>& flights)
++{
++    if (static_cast<int>(flights.size()) <= kApart || flights[kApart].share <= 0.0f)
++        return 0.0f;
++
++    const auto rate = logf(flights[0].share / flights[kApart].share) / (kApart * IPL_FLIGHT_APART);
++    const auto kept = std::min(std::max((kOpen - rate) / (kOpen - kClosed), 0.0f), 1.0f);
++    const auto walled = std::min(std::max((flights[0].share - kUnwalled) / (kWalled - kUnwalled), 0.0f), 1.0f);
++    return kept * walled;
++}
++
++// Cubic metres of the box that is as widely filled by a few neighbours in time: evenly, the mean square around the middle is a twelfth of the square of a length.
++static float volume(const vector<IPLFlight>& flights,
++                    int time)
++{
++    auto share = 0.0f;
++    float sum[6] = {};
++    for (auto i = std::max(0, time - 1); i <= std::min(static_cast<int>(flights.size()) - 1, time + 1); ++i)
++    {
++        const auto& flight = flights[i];
++        if (flight.share <= 0.0f)
++            continue;
++
++        const float place[] = {flight.place.x, flight.place.y, flight.place.z};
++        const int axes[][2] = {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}};
++        share += flight.share;
++        for (auto j = 0; j < 6; ++j)
++        {
++            sum[j] += flight.squares[j] - place[axes[j][0]] * place[axes[j][1]] / flight.share;
++        }
++    }
++    if (share <= 0.0f)
++        return 0.0f;
++
++    for (auto& number : sum)
++    {
++        number /= share;
++    }
++    const auto product = sum[0] * (sum[1] * sum[2] - sum[5] * sum[5]) - sum[3] * (sum[3] * sum[2] - sum[5] * sum[4]) + sum[4] * (sum[3] * sum[5] - sum[1] * sum[4]);
++    return sqrtf(1728.0f * std::max(product, 0.0f));
++}
++
++bool isInWindow(float seconds)
++{
++    return kFrom <= seconds && seconds < kHeard;
++}
++
++void levelLateEchoes(const vector<IPLFlight>& flights,
++                     float delay,
++                     float even,
++                     EnergyField& field)
++{
++    const auto closed = closure(flights);
++    if (closed <= 0.0f)
++        return;
++
++    // of a bin, in the units of the field: its first harmonic is 1 / sqrt(4 pi)
++    const auto numTimes = static_cast<int>(flights.size());
++    vector<float> expected[Bands::kNumBands];
++    auto most = 0.0f;
++    for (auto time = 0; time < numTimes; ++time)
++    {
++        // what is filled stays filled
++        most = std::max(most, volume(flights, time));
++        for (auto band = 0; band < Bands::kNumBands; ++band)
++        {
++            const auto energy = (most > 0.0f) ? 4.0f * Math::kPi * PropagationMedium::kSpeedOfSound * flights[time].energy[band] / most : 0.0f;
++            expected[band].push_back(logf(std::max(energy * EnergyField::kBinDuration / (4.0f * Math::kPi * sqrtf(4.0f * Math::kPi)), kLeast)));
++        }
++    }
++    auto at = [&](int band, int bin)
++    {
++        const auto time = (delay + (bin + 0.5f) * EnergyField::kBinDuration) / IPL_FLIGHT_APART - 0.5f;
++        const auto first = std::min(std::max(static_cast<int>(floorf(time)), 0), numTimes - 2);
++        return expf(expected[band][first] + (expected[band][first + 1] - expected[band][first]) * (time - first));
++    };
++
++    auto all = 0.0f;
++    for (auto bin = 0; bin < field.numBins(); ++bin)
++    {
++        if (isInWindow((bin + 0.5f) * EnergyField::kBinDuration))
++        {
++            all += at(0, bin);
++        }
++    }
++    // chance makes too much of it as well as too little, and 1 dB is no wall between
++    const auto share = (all > 0.0f) ? std::min(1.0f, 1.25f * even / sqrtf(4.0f * Math::kPi) / all) : 0.0f;
++
++    for (auto bin = 0; bin < field.numBins(); ++bin)
++    {
++        const auto part = closed * std::min(std::max(((bin + 0.5f) * EnergyField::kBinDuration - kFrom) / (kUntil - kFrom), 0.0f), 1.0f);
++        if (part <= 0.0f)
++            continue;
++
++        for (auto band = 0; band < Bands::kNumBands; ++band)
++        {
++            // from everywhere alike
++            for (auto channel = 0; channel < field.numChannels(); ++channel)
++            {
++                field[channel][band][bin] *= 1.0f - part;
++            }
++            field[0][band][bin] += part * share * at(band, bin);
++        }
++    }
++}
++
++}
+diff --git a/core/src/core/prostor_late.h b/core/src/core/prostor_late.h
+new file mode 100644
+index 0000000..128cca8
+--- /dev/null
++++ b/core/src/core/prostor_late.h
+@@ -0,0 +1,40 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#pragma once
++
++#include "bands.h"
++#include "containers.h"
++#include "energy_field.h"
++#include "prostor_flight.h"
++
++namespace ipl {
++
++/** 1 for a closed place or a long tube, 0 for a street: by how fast what flies leaves into the open. */
++float closure(const vector<IPLFlight>& flights);
++
++/** Late in a response a few rays bring what many should: in a tunnel one or two still fly near the source, and those that go to and fro beside it make a late echo louder than an early one. But what
++    flies fills a closed place evenly by then, and how much it is and how much room it has all rays tell together. So there the late part becomes 4 pi c W / V, for a source of 1 a metre away.
++
++    \param  delay   Seconds that the sound itself takes: the bins are counted from its end.
++    \param  even    What comes of the low band within the window, were each hit to scatter evenly: of all that is seen of a source by the walls, for a mirror is met by chance. It tells how much of
++                    the source comes into the place at all. */
++void levelLateEchoes(const vector<IPLFlight>& flights, float delay, float even, EnergyField& field);
++
++/** Seconds after the sound itself: when the rays are still many and the place is filled. */
++bool isInWindow(float seconds);
++
++}
+diff --git a/core/src/core/prostor_shadow.cpp b/core/src/core/prostor_shadow.cpp
+new file mode 100644
+index 0000000..43fe778
+--- /dev/null
++++ b/core/src/core/prostor_shadow.cpp
+@@ -0,0 +1,143 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#include "prostor_shadow.h"
++
++#include "scene_factory.h"
++using namespace ipl;
++
++#include "util.h"
++
++#define STEAMAUDIO_SKIP_API_FUNCTIONS
++#include "phonon_interfaces.h"
++#include "api_context.h"
++#include "api_scene.h"
++
++// Metres that a ground may lie above what stands on it.
++static const float kDepth = 0.5f;
++
++static const int kMaxWalls = 8;
++
++// closestHit may also give what lies beyond the end of its ray.
++static bool isWithin(const Hit& hit,
++                     float distance)
++{
++    return hit.isValid() && hit.distance < distance;
++}
++
++// What sees the back of a ground above itself is under it, and goes up.
++static Vector3f raised(const ipl::IScene& scene,
++                       const Vector3f& point)
++{
++    const auto hit = scene.closestHit(Ray{ point, Vector3f(0.0f, 1.0f, 0.0f) }, 0.0f, kDepth);
++    const auto depth = (isWithin(hit, kDepth) && hit.normal.y() > 0.5f) ? hit.distance + 0.05f : 0.0f;
++    return Vector3f(point.x(), point.y() + depth, point.z());
++}
++
++static int firstMesh(const Scene& scene,
++                     const Ray& ray,
++                     float distance)
++{
++    auto nearest = std::numeric_limits<float>::infinity();
++    auto found = -1;
++    auto index = 0;
++    for (const auto& mesh : scene.staticMeshes())
++    {
++        const auto hit = static_cast<const StaticMesh*>(mesh.get())->closestHit(ray, 0.0f, distance);
++        if (isWithin(hit, std::min(distance, nearest)))
++        {
++            nearest = hit.distance;
++            found = index;
++        }
++        ++index;
++    }
++    return found;
++}
++
++void IPLCALL iplSceneGetShadow(IPLScene scene,
++                               const IPLVector3* listener,
++                               const IPLVector3* source,
++                               IPLfloat32 radius,
++                               IPLint32 numPoints,
++                               const IPLVector3* points,
++                               IPLShadow* shadow)
++{
++    const auto& _scene = *static_cast<api::CScene*>(reinterpret_cast<api::IScene*>(scene))->mHandle.get();
++    const auto _listener = raised(_scene, *reinterpret_cast<const Vector3f*>(listener));
++    const auto _source = raised(_scene, *reinterpret_cast<const Vector3f*>(source));
++
++    shadow->listener = *reinterpret_cast<const IPLVector3*>(&_listener);
++    shadow->source = *reinterpret_cast<const IPLVector3*>(&_source);
++    shadow->placed = 0;
++    shadow->seen = 0;
++    shadow->mesh = -1;
++    for (auto& band : shadow->transmission)
++    {
++        band = 1.0f;
++    }
++
++    for (auto i = 0; i < numPoints; ++i)
++    {
++        const Vector3f point = _source + reinterpret_cast<const Vector3f*>(points)[i] * radius;
++        if ((point - _source).length() > 0.0f && _scene.isOccluded(_source, point))
++            continue;
++
++        shadow->placed |= 1u << i;
++        if (!_scene.isOccluded(_listener, point))
++        {
++            shadow->seen |= 1u << i;
++        }
++    }
++
++    if (shadow->seen == shadow->placed)
++        return;
++
++    // The first of them is the middle: if that is seen, another tells what stands there.
++    auto hidden = 0;
++    while (((shadow->placed & ~shadow->seen) >> hidden & 1u) == 0)
++    {
++        ++hidden;
++    }
++    const Vector3f to = _source + reinterpret_cast<const Vector3f*>(points)[hidden] * radius;
++    const auto distance = (to - _listener).length();
++    const auto ray = Ray{ _listener, Vector3f::unitVector(to - _listener) };
++
++    // A thick wall is met at both of its sides, so it is the root of all that are met, but a single one counts whole.
++    auto numWalls = 0;
++    auto passed = 0.0f;
++    for (; numWalls < kMaxWalls && passed < distance; ++numWalls)
++    {
++        const auto hit = _scene.closestHit(ray, passed, distance);
++        if (!isWithin(hit, distance))
++            break;
++
++        for (auto i = 0; i < IPL_NUM_BANDS; ++i)
++        {
++            shadow->transmission[i] *= hit.material->transmission[i];
++        }
++        passed = hit.distance + 1e-2f;
++    }
++
++    if (numWalls > 1)
++    {
++        for (auto& band : shadow->transmission)
++        {
++            band = sqrtf(band);
++        }
++    }
++
++    shadow->mesh = firstMesh(static_cast<const Scene&>(_scene), ray, distance);
++}
+diff --git a/core/src/core/prostor_shadow.h b/core/src/core/prostor_shadow.h
+new file mode 100644
+index 0000000..2f3dd5d
+--- /dev/null
++++ b/core/src/core/prostor_shadow.h
+@@ -0,0 +1,52 @@
++//
++// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++#pragma once
++
++#include "phonon.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/** What stands between a listener and a source, which is a ball. */
++typedef struct {
++    /** Where the two were asked from: they are taken out of a ground that is coarser than what stands on it. */
++    IPLVector3 listener;
++    IPLVector3 source;
++
++    /** A bit for each point of the ball that no wall cuts off from its middle. */
++    IPLuint32 placed;
++
++    /** And for each of these that the listener sees. */
++    IPLuint32 seen;
++
++    /** What the walls let through on the way to the first of the points that is hidden. */
++    IPLfloat32 transmission[IPL_NUM_BANDS];
++
++    /** Which mesh is met first on the way from the listener, in the order they were added to the scene; -1 for none. */
++    IPLint32 mesh;
++} IPLShadow;
++
++/** From any thread, but not while the scene is committed; allocates nothing.
++
++    \param  points      Of a ball of the radius 1, its middle first, at most 32.
++*/
++IPLAPI void IPLCALL iplSceneGetShadow(IPLScene scene, const IPLVector3* listener, const IPLVector3* source, IPLfloat32 radius, IPLint32 numPoints, const IPLVector3* points, IPLShadow* shadow);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/core/src/core/reconstructor.cpp b/core/src/core/reconstructor.cpp
+index ed7c209..52dd515 100644
+--- a/core/src/core/reconstructor.cpp
++++ b/core/src/core/reconstructor.cpp
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: the response is that of four directions of the world, each with a noise of its own, and as loud as it is.
++
+ #include "reconstructor.h"
+ 
+ #include <cstring>
+@@ -41,36 +43,47 @@ const float IReconstructor::kMinVariance = 1e-5f;
+ // Reconstructor
+ // --------------------------------------------------------------------------------------------------------------------
+ 
++// In place of the channels of a sphere come those of four directions, the corners of a tetrahedron, which stand still in the world. In the original one noise is in all channels, so what comes from
++// everywhere is the same in both ears and heard in the middle of the head; here each direction has its own.
++static const Vector3f kDirections[4] = {
++    Vector3f(0.57735027f, 0.57735027f, 0.57735027f),
++    Vector3f(0.57735027f, -0.57735027f, -0.57735027f),
++    Vector3f(-0.57735027f, 0.57735027f, -0.57735027f),
++    Vector3f(-0.57735027f, -0.57735027f, 0.57735027f),
++};
++
++// Seconds; EchoTail of Prostor has the same.
++static const float kCrossfade = 0.04f;
++
+ Reconstructor::Reconstructor(float maxDuration,
+                              int maxOrder,
+                              int samplingRate)
+     : mMaxDuration(maxDuration)
+     , mMaxOrder(maxOrder)
+     , mSamplingRate(samplingRate)
+-    , mWhiteNoise(Bands::kNumBands, static_cast<int>(ceilf(maxDuration * samplingRate)))
++    , mWhiteNoise(8, static_cast<int>(ceilf(maxDuration * samplingRate)))
+     , mBandIRs(Bands::kNumBands, static_cast<int>(ceilf(maxDuration * samplingRate)))
+-    , mFilters(Bands::kNumBands)
+ {
+-    for (auto i = 0; i < Bands::kNumBands; ++i)
+-    {
+-        std::default_random_engine randomGenerator;
+-        std::uniform_real_distribution<float> uniformDistribution(-1.0f, 1.0f);
+-        auto uniformRandom = std::bind(uniformDistribution, randomGenerator);
++    std::default_random_engine randomGenerator;
++    std::uniform_real_distribution<float> uniformDistribution(-1.0f, 1.0f);
+ 
++    for (auto i = 0u; i < mWhiteNoise.size(0); ++i)
++    {
+         for (auto j = 0u; j < mWhiteNoise.size(1); ++j)
+         {
+-            mWhiteNoise[i][j] = uniformRandom();
++            mWhiteNoise[i][j] = uniformDistribution(randomGenerator);
+         }
+     }
++}
+ 
+-    IIR filters[Bands::kNumBands];
+-    IIR::bandFilters(filters, samplingRate);
+-    for (auto i = 0; i < Bands::kNumBands; ++i)
+-    {
+-        mFilters[i].setFilter(filters[i]);
+-    }
++// -300 dB. What filters leave behind the last echo would never quite end, and what is not 0 is folded.
++static float orSilence(float sample)
++{
++    return (fabsf(sample) < 1e-15f) ? 0.0f : sample;
+ }
+ 
++// Each bin is a burst of noise, twice as long as the bin and with it in its middle, whose square rises and falls evenly; its neighbours have another noise, so that energies add up. Its energy at each
++// frequency is what rays have brought, over that of a sound a metre away which has 1.
+ void Reconstructor::reconstruct(int numIRs,
+                                 const EnergyField* const* energyFields,
+                                 const float* const* distanceAttenuationCorrectionCurves,
+@@ -82,107 +95,108 @@ void Reconstructor::reconstruct(int numIRs,
+ {
+     PROFILE_FUNCTION();
+ 
++    const auto binSamples = static_cast<int>(roundf(EnergyField::kBinDuration * mSamplingRate));
++
++    Array<float> windows(2 * binSamples);
++    for (auto i = 0; i < 2 * binSamples; ++i)
++    {
++        windows[i] = sqrtf(1.0f - fabsf((i + 0.5f) / binSamples - 1.0f));
++    }
++
++    float harmonics[4][4];
++    for (auto i = 0; i < 4; ++i)
++    {
++        SphericalHarmonics::projectSinglePoint(kDirections[i], 1, harmonics[i]);
++    }
++
+     for (auto i = 0; i < numIRs; ++i)
+     {
+         const auto& energyField = *energyFields[i];
+         auto& impulseResponse = *impulseResponses[i];
++        impulseResponse.reset();
+ 
+-        auto numChannels = SphericalHarmonics::numCoeffsForOrder(order);
+-        auto numSamples = static_cast<int>(ceilf(duration * mSamplingRate));
+-
+-        numChannels = std::min({ energyField.numChannels(), impulseResponse.numChannels(), numChannels });
+-        auto numSamplesPerBin = static_cast<int>(ceilf(EnergyField::kBinDuration * mSamplingRate));
+-        numSamples = std::min({ impulseResponse.numSamples(), numSamples });
+-        auto numBins = std::min({ energyField.numBins(), static_cast<int>(ceilf(static_cast<float>(numSamples) / static_cast<float>(numSamplesPerBin))) });
++        if (order != 1 || energyField.numChannels() < 4 || impulseResponse.numChannels() < 4)
++            continue;
+ 
+-        impulseResponses[i]->reset();
++        const auto numSamples = std::min(impulseResponse.numSamples(), static_cast<int>(ceilf(duration * mSamplingRate)));
++        const auto numBins = std::min(energyField.numBins(), (numSamples + binSamples - 1) / binSamples);
+ 
+-        for (auto iChannel = 0; iChannel < numChannels; ++iChannel)
++        for (auto iChannel = 0; iChannel < 4; ++iChannel)
+         {
+-            for (auto iBand = 0; iBand < Bands::kNumBands; ++iBand)
++            mBandIRs.zero();
++
++            for (auto iBin = 0; iBin < numBins; ++iBin)
+             {
+-                for (auto iBin = 0; iBin < numBins; ++iBin)
+-                {
+-                    auto numBinSamples = std::min(numSamplesPerBin, numSamples - iBin * numSamplesPerBin);
+-                    auto normalization = 1.0f;
++                float amplitudes[Bands::kNumBands];
++                auto isSilent = true;
+ 
+-                    if (type == ReconstructionType::Linear)
++                for (auto iBand = 0; iBand < Bands::kNumBands; ++iBand)
++                {
++                    // of each direction, and the least is 0 where a single one has more than all
++                    auto share = 0.0f;
++                    auto sum = 0.0f;
++                    for (auto k = 0; k < 4; ++k)
+                     {
+                         auto energy = 0.0f;
+-                        if (fabsf(energyField[iChannel][iBand][iBin]) >= kEnergyThreshold && fabsf(energyField[0][iBand][iBin]) >= kEnergyThreshold)
+-                        {
+-                            energy = energyField[iChannel][iBand][iBin] / sqrtf(energyField[0][iBand][iBin] * sqrtf(4.0f * Math::kPi));
+-                        }
+-
+-                        auto prevEnergy = 0.0f;
+-                        if (iBin == 0)
+-                        {
+-                            prevEnergy = energy;
+-                        }
+-                        else if (fabsf(energyField[iChannel][iBand][iBin - 1]) >= kEnergyThreshold && fabsf(energyField[0][iBand][iBin - 1]) >= kEnergyThreshold)
++                        for (auto j = 0; j < 4; ++j)
+                         {
+-                            prevEnergy = energyField[iChannel][iBand][iBin - 1] / sqrtf(energyField[0][iBand][iBin - 1] * sqrtf(4.0f * Math::kPi));
++                            energy += harmonics[k][j] * energyField[j][iBand][iBin];
+                         }
+ 
+-                        for (auto iBinSample = 0, iSample = iBin * numSamplesPerBin; iBinSample < numBinSamples; ++iBinSample, ++iSample)
++                        energy = std::max(energy, 0.0f);
++                        sum += energy;
++                        if (k == iChannel)
+                         {
+-                            auto weight = static_cast<float>(iBinSample) / static_cast<float>(numSamplesPerBin);
+-                            auto sampleEnergy = (1.0f - weight) * prevEnergy + weight * energy;
+-
+-                            mBandIRs[iBand][iSample] = sampleEnergy * mWhiteNoise[iBand][iSample];
++                            share = energy;
+                         }
+                     }
+-                    else if (type == ReconstructionType::Gaussian)
+-                    {
+-                        if (fabsf(energyField[iChannel][iBand][iBin]) < kEnergyThreshold || fabsf(energyField[0][iBand][iBin]) < kEnergyThreshold)
+-                            continue;
+ 
+-                        auto tMean = ((iBin + 0.5f) * numSamplesPerBin) / mSamplingRate;
+-                        auto tVariance = kMinVariance;
++                    // the first harmonic is 1 / sqrt(4 pi) everywhere, the mean square of the noise 1 / 3; 4 pi, for a sound that has 1 a metre away
++                    const auto energy = (sum > 0.0f) ? energyField[0][iBand][iBin] * sqrtf(4.0f * Math::kPi) * share / sum : 0.0f;
++                    const auto air = airAbsorptionModels[i].evaluate(PropagationMedium::kSpeedOfSound * (iBin + 0.5f) * EnergyField::kBinDuration, iBand);
++                    // within its last 40 ms it makes room for a tail that is not made here
++                    const auto left = std::min(1.0f, (numBins - iBin - 0.5f) * EnergyField::kBinDuration / kCrossfade);
++                    const auto end = sqrtf(left * left * (3.0f - 2.0f * left));
+ 
+-                        auto iSample = iBin * numSamplesPerBin;
++                    amplitudes[iBand] = end * air * sqrtf(3.0f * 4.0f * Math::kPi * energy / binSamples);
++                    isSilent = isSilent && amplitudes[iBand] == 0.0f;
++                }
+ 
+-                        auto t = iSample / static_cast<float>(mSamplingRate);
+-                        auto dt = 1.0f / mSamplingRate;
+-                        auto g = expf(-((t - tMean) * (t - tMean)) / (2.0f * tVariance));
+-                        auto dg = expf(-(dt * ((2.0f * (t - tMean)) + dt)) / (2.0f * tVariance));
+-                        auto ddg = expf(-(dt * dt) / tVariance);
++                if (isSilent)
++                    continue;
+ 
+-                        for (auto iBinSample = 0; iBinSample < numBinSamples; ++iBinSample, ++iSample)
+-                        {
+-                            mBandIRs[iBand][iSample] = g * mWhiteNoise[iBand][iSample];
++                const auto start = iBin * binSamples - binSamples / 2;
++                const auto first = std::max(0, -start);
++                const auto last = std::min(2 * binSamples, numSamples - start);
++                const auto* noise = mWhiteNoise[2 * iChannel + iBin % 2];
+ 
+-                            g *= dg;
+-                            dg *= ddg;
+-                        }
+-
+-                        normalization = energyField[iChannel][iBand][iBin] / sqrtf(energyField[0][iBand][iBin] * sqrtf(4.0f * Math::kPi));
+-                        assert(Math::isFinite(normalization));
++                // what lies under a corner has the first and what lies above it the second, as steps down from the highest
++                const float steps[] = {amplitudes[0] - amplitudes[1], amplitudes[1] - amplitudes[2], amplitudes[2]};
++                for (auto iBand = 0; iBand < Bands::kNumBands; ++iBand)
++                {
++                    auto* out = mBandIRs[iBand] + start;
++                    for (auto j = first; j < last; ++j)
++                    {
++                        out[j] += steps[iBand] * windows[j] * noise[start + j];
+                     }
+-
+-                    // 0.5 is for sqrt
+-                    normalization *= airAbsorptionModels[i].evaluate(0.5f * PropagationMedium::kSpeedOfSound * ((iBin + 0.5f) * numSamplesPerBin * (1.0f / mSamplingRate)), iBand);
+-
+-                    auto iSample = iBin * numSamplesPerBin;
+-                    ArrayMath::scale(numBinSamples, &mBandIRs[iBand][iSample], normalization, &mBandIRs[iBand][iSample]);
+                 }
+             }
+ 
+-            for (auto iBand = 0; iBand < Bands::kNumBands; ++iBand)
+-            {
+-                mFilters[iBand].reset();
+-            }
+-
+-            mFilters[0].apply(numSamples, mBandIRs[0], impulseResponse[iChannel]);
+-            for (auto iBand = 1; iBand < Bands::kNumBands; ++iBand)
++            const auto lowDecay = expf(-2.0f * Math::kPi * Bands::kHighCutoffFrequencies[0] / mSamplingRate);
++            const auto middleDecay = expf(-2.0f * Math::kPi * Bands::kHighCutoffFrequencies[1] / mSamplingRate);
++            auto low = 0.0f;
++            auto middle = 0.0f;
++            auto* out = impulseResponse[iChannel];
++            for (auto j = 0; j < numSamples; ++j)
+             {
+-                mFilters[iBand].apply(numSamples, mBandIRs[iBand], mBandIRs[iBand]);
+-                ArrayMath::add(numSamples, impulseResponse[iChannel], mBandIRs[iBand], impulseResponse[iChannel]);
++                low = orSilence(mBandIRs[0][j] + (low - mBandIRs[0][j]) * lowDecay);
++                middle = orSilence(mBandIRs[1][j] + (middle - mBandIRs[1][j]) * middleDecay);
++                out[j] = low + middle + mBandIRs[2][j];
+             }
+ 
+             if (distanceAttenuationCorrectionCurves[i])
+             {
+-                ArrayMath::multiply(numSamples, impulseResponse[iChannel], distanceAttenuationCorrectionCurves[i], impulseResponse[iChannel]);
++                ArrayMath::multiply(numSamples, out, distanceAttenuationCorrectionCurves[i], out);
+             }
+         }
+     }
+diff --git a/core/src/core/reconstructor.h b/core/src/core/reconstructor.h
+index ac99246..3268df4 100644
+--- a/core/src/core/reconstructor.h
++++ b/core/src/core/reconstructor.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: the response is that of four directions of the world.
++
+ #pragma once
+ 
+ #include "air_absorption.h"
+@@ -82,7 +84,6 @@ private:
+     int mSamplingRate;
+     Array<float, 2> mWhiteNoise;
+     Array<float, 2> mBandIRs;
+-    Array<IIRFilterer> mFilters;
+ };
+ 
+ }
+diff --git a/core/src/core/reflection_simulator.cpp b/core/src/core/reflection_simulator.cpp
+index 6d1b832..87b5e50 100644
+--- a/core/src/core/reflection_simulator.cpp
++++ b/core/src/core/reflection_simulator.cpp
+@@ -14,9 +14,12 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: the first hit has more rays than those after it, and long tails few; what comes within 10 ms of the sound itself is left out; what still flies is counted.
++
+ #include "reflection_simulator.h"
+ 
+ #include "direct_simulator.h"
++#include "prostor_late.h"
+ #include "propagation_medium.h"
+ #include "sh.h"
+ #include "profiler.h"
+@@ -39,6 +42,113 @@ const float IReflectionSimulator::kListenerRadius = 0.1f;
+ 
+ const int ReflectionSimulator::kRayBatchSize = 32;
+ 
++// An ear takes what comes so soon after a sound for the sound itself, and a response of noise cannot be so exact: over flat ground there is nothing else, so there it stays silent.
++static const float kEarliest = 1e-2f;
++
++// So the ground under a car, or a wall beside it, answers nothing by itself: what it scatters from farther away comes later, but is little, and would be a tail of a flat field.
++static bool isOneWithTheSound(const Vector3f& listener,
++                              const Vector3f& source,
++                              const Vector3f& point,
++                              const Vector3f& normal)
++{
++    const auto distance = (source - listener).length();
++    const auto image = sqrtf(distance * distance + 4.0f * Vector3f::dot(source - point, normal) * Vector3f::dot(listener - point, normal));
++    return (image - distance) / PropagationMedium::kSpeedOfSound < kEarliest;
++}
++
++// The lobe around a mirrored ray is counted by the vector halfway, and the more a ray grazes the wall the less that turns as the ray does. In the original this is left out, so what goes along a street
++// or a tunnel lost up to 6 dB. The least cosine that is made up for.
++static const float kGrazing = 0.05f;
++
++// What a ray brings at each of its hits is little, unless it meets a mirror just so: many are wanted for the first echo, few for the tail. So of all that have met something every fourth goes on, and
++// after 8, 16, 32, 64, 128 and 256 bounces each time every second of these, with the energy of those that end. They are chosen by parity, for what goes on has to be spread over the sphere as evenly as all.
++static bool goesOn(int ray, int bounce)
++{
++    auto isEven = [ray](int bits)
++    {
++        auto even = true;
++        for (auto left = ray & bits; left != 0; left &= left - 1)
++        {
++            even = !even;
++        }
++        return even;
++    };
++
++    switch (bounce)
++    {
++    case 1:
++        return isEven(0xffff) && isEven(0x5555);
++    case 8:
++        return isEven(0x3333);
++    case 16:
++        return isEven(0x0f0f);
++    case 32:
++        return isEven(0x00ff);
++    case 64:
++        return isEven(0x0001);
++    case 128:
++        return isEven(0x0002);
++    case 256:
++        return isEven(0x0004);
++    default:
++        return true;
++    }
++}
++
++static float shareGoingOn(int bounce)
++{
++    return (bounce == 1) ? 0.25f : (bounce >= 8 && (bounce & (bounce - 1)) == 0 && bounce <= 256) ? 0.5f : 1.0f;
++}
++
++// So many go on after a bounce. A lobe is at least as wide as the part of the sphere that its ray stands for, 8 pi / (exponent + 2): else a single one that goes to and fro between two walls beside the
++// source brings now and then what many should, and a late echo is louder than an early one.
++static float raysLeft(int rays, int bounce)
++{
++    auto left = static_cast<float>(rays);
++    for (auto i = 1; i <= bounce; i = std::max(8, 2 * i))
++    {
++        left *= shareGoingOn(i);
++    }
++    return left;
++}
++
++// Of a ray between two hits, that has gone so many metres before the first of them.
++static void count(vector<IPLFlight>& flights,
++                  const Ray& ray,
++                  const Vector3f& listener,
++                  float before,
++                  float distance,
++                  float scalar,
++                  float share,
++                  const float* energy)
++{
++    const auto apart = IPL_FLIGHT_APART * PropagationMedium::kSpeedOfSound;
++    const auto weight = scalar * share;
++    for (auto i = std::max(0, static_cast<int>(ceilf(before / apart - 0.5f))); i < static_cast<int>(flights.size()); ++i)
++    {
++        const auto along = (i + 0.5f) * apart - before;
++        if (along >= distance)
++            return;
++
++        auto& flight = flights[i];
++        const Vector3f place = ray.pointAtDistance(along) - listener;
++        flight.share += weight;
++        for (auto band = 0; band < Bands::kNumBands; ++band)
++        {
++            flight.energy[band] += scalar * energy[band];
++        }
++        flight.place.x += weight * place.x();
++        flight.place.y += weight * place.y();
++        flight.place.z += weight * place.z();
++
++        const float squares[] = { place.x() * place.x(), place.y() * place.y(), place.z() * place.z(), place.x() * place.y(), place.x() * place.z(), place.y() * place.z() };
++        for (auto j = 0; j < 6; ++j)
++        {
++            flight.squares[j] += weight * squares[j];
++        }
++    }
++}
++
+ ReflectionSimulator::ReflectionSimulator(int maxNumRays,
+                                          int numDiffuseSamples,
+                                          float maxDuration,
+@@ -190,6 +300,12 @@ void ReflectionSimulator::simulate(const IScene& scene,
+         }
+     }
+ 
++    for (auto i = 0; i < mNumThreads; ++i)
++    {
++        mThreadState[i].flights.assign(static_cast<size_t>(duration / IPL_FLIGHT_APART + 0.5f), IPLFlight{});
++        mThreadState[i].evenEnergies.assign(numSources, 0.0f);
++    }
++
+     mNumJobsRemaining = 0;
+ 
+     for (auto i = 0; i < numRays; i += kRayBatchSize)
+@@ -327,8 +443,9 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+             {
+                 float energy[Bands::kNumBands] = { 0 };
+                 auto delay = 0.0f;
++                auto even = 0.0f;
+ 
+-                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay))
++                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay, even))
+                     continue;
+ 
+                 image[i][0] += energy[0];
+@@ -369,14 +486,26 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+         }
+ 
+         float accumDistance = 0.0f;
++        auto share = 1.0f;
+ 
+         for (auto j = 0; j < mNumBounces; ++j)
+         {
++            if (!goesOn(i, j))
++                break;
++
++            for (auto band = 0; band < Bands::kNumBands; ++band)
++            {
++                accumEnergy[band] /= shareGoingOn(j);
++            }
++            share /= shareGoingOn(j);
++
+             Hit hit;
+             Vector3f hitPoint;
+             if (!trace(scene, ray, j, accumDistance, hit, hitPoint))
+                 break;
+ 
++            count(mThreadState[threadId].flights, ray, listener.origin, accumDistance, hit.distance, 1.0f / mNumRays, share, accumEnergy);
++
+             if (cancel)
+                 return;
+ 
+@@ -384,10 +513,16 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+             {
+                 float energy[Bands::kNumBands] = { 0 };
+                 auto delay = 0.0f;
++                auto even = 0.0f;
+ 
+-                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay))
++                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay, even))
+                     continue;
+ 
++                if (isInWindow(delay))
++                {
++                    mThreadState[threadId].evenEnergies[k] += even;
++                }
++
+                 auto& energyField = *mThreadState[threadId].energyFields[k];
+ 
+                 auto bin = static_cast<int>(floorf(delay / EnergyField::kBinDuration));
+@@ -420,16 +555,39 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+ void ReflectionSimulator::finalizeJob(EnergyField* const* energyFields,
+                                       std::atomic<bool>& cancel)
+ {
++    const auto flights = this->flights();
+     for (auto i = 0; i < mNumSources; ++i)
+     {
+         auto& energyField = *energyFields[i];
++        auto even = 0.0f;
+         for (auto j = 0; j < mNumThreads; ++j)
+         {
+             EnergyField::add(energyField, *mThreadState[j].energyFields[i], energyField);
++            even += mThreadState[j].evenEnergies[i];
+         }
++        levelLateEchoes(flights, DirectSimulator::directPathDelay(mListener->origin, mSources[i].origin), even, energyField);
+     }
+ }
+ 
++vector<IPLFlight> ReflectionSimulator::flights() const
++{
++    vector<IPLFlight> sum;
++    for (auto thread = 0; thread < mNumThreads; ++thread)
++    {
++        const auto& flights = mThreadState[thread].flights;
++        sum.resize(flights.size());
++        for (auto i = 0u; i < sum.size(); ++i)
++        {
++            // it is numbers only
++            for (auto j = 0u; j < sizeof(IPLFlight) / sizeof(float); ++j)
++            {
++                reinterpret_cast<float*>(&sum[i])[j] += reinterpret_cast<const float*>(&flights[i])[j];
++            }
++        }
++    }
++    return sum;
++}
++
+ bool ReflectionSimulator::trace(const IScene& scene,
+                                 const Ray& ray,
+                                 int bounce,
+@@ -486,7 +644,8 @@ bool ReflectionSimulator::shade(const IScene& scene,
+                                 float accumDistance,
+                                 float scalar,
+                                 float* energy,
+-                                float& delay)
++                                float& delay,
++                                float& even)
+ {
+     const auto& listener = *mListener;
+ 
+@@ -494,6 +653,9 @@ bool ReflectionSimulator::shade(const IScene& scene,
+     if (Vector3f::dot(hit.normal, hitToSource) < 0.0f)
+         return false;
+ 
++    if (bounce == 0 && isOneWithTheSound(listener.origin, mSources[sourceIndex].origin, hitPoint, hit.normal))
++        return false;
++
+     auto hitToSourceDistance = hitToSource.length();
+     if (hitToSourceDistance <= mIrradianceMinDistance)
+         return false;
+@@ -504,7 +666,8 @@ bool ReflectionSimulator::shade(const IScene& scene,
+ 
+     auto diffuseTerm = (1.0f / Math::kPi) * hit.material->scattering * std::max(Vector3f::dot(hit.normal, shadowRay.direction), 0.0f);
+     auto halfVector = Vector3f::unitVector((shadowRay.direction - ray.direction) * 0.5f);
+-    auto specularTerm = ((kSpecularExponent + 2.0f) / (8.0f * Math::kPi)) * (1.0f - hit.material->scattering) * powf(Vector3f::dot(halfVector, hit.normal), kSpecularExponent);
++    const auto exponent = std::min(kSpecularExponent, 2.0f * raysLeft(mNumRays, bounce) - 2.0f);
++    auto specularTerm = ((exponent + 2.0f) / (8.0f * Math::kPi)) * (1.0f - hit.material->scattering) * powf(Vector3f::dot(halfVector, hit.normal), exponent) / std::max(Vector3f::dot(halfVector, shadowRay.direction), kGrazing);
+     auto attenuation = 1.0f / std::max(hitToSourceDistance, mIrradianceMinDistance);
+     auto distanceTerm = (1.0f / (4.0f * Math::kPi)) * (attenuation * attenuation);
+     auto directivityTerm = mDirectivities[sourceIndex].evaluateAt(hitPoint, mSources[sourceIndex]);
+@@ -515,10 +678,12 @@ bool ReflectionSimulator::shade(const IScene& scene,
+         energy[j] = frequencyIndependentTerm * (1.0f - hit.material->absorption[j]) * accumEnergy[j];
+     }
+ 
++    even = scalar * distanceTerm * directivityTerm * (1.0f / Math::kPi) * std::max(Vector3f::dot(hit.normal, shadowRay.direction), 0.0f) * (1.0f - hit.material->absorption[0]) * accumEnergy[0];
++
+     auto distance = accumDistance + hit.distance + hitToSourceDistance;
+     delay = (distance / PropagationMedium::kSpeedOfSound) - DirectSimulator::directPathDelay(listener.origin, mSources[sourceIndex].origin);
+ 
+-    return true;
++    return delay >= kEarliest;
+ }
+ 
+ void ReflectionSimulator::bounce(const IScene& scene,
+diff --git a/core/src/core/reflection_simulator.h b/core/src/core/reflection_simulator.h
+index a161bbd..159d9b5 100644
+--- a/core/src/core/reflection_simulator.h
++++ b/core/src/core/reflection_simulator.h
+@@ -14,11 +14,14 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: it counts what still flies.
++
+ #pragma once
+ 
+ #include "directivity.h"
+ #include "energy_field.h"
+ #include "job_graph.h"
++#include "prostor_flight.h"
+ #include "sampling.h"
+ #include "scene.h"
+ 
+@@ -84,6 +87,12 @@ public:
+                           float irradianceMinDistance,
+                           vector<Ray>& escapedRays) = 0;
+ 
++    // Of the last run with energy fields; empty for simulators that do not count them.
++    virtual vector<IPLFlight> flights() const
++    {
++        return {};
++    }
++
+     static const float kHitSurfaceOffset;
+     static const float kSpecularExponent;
+     static const float kSourceRadius;
+@@ -146,6 +155,8 @@ public:
+                           float irradianceMinDistance,
+                           vector<Ray>& escapedRays) override;
+ 
++    virtual vector<IPLFlight> flights() const override;
++
+ private:
+     static const int kRayBatchSize;
+ 
+@@ -153,6 +164,9 @@ private:
+     {
+         RandomNumberGenerator rng;
+         Array<unique_ptr<EnergyField>> energyFields;
++        vector<IPLFlight> flights;
++        // by source, what it brings within the window of prostor_late, were each hit to scatter evenly
++        vector<float> evenEnergies;
+     };
+ 
+     int mMaxNumRays;
+@@ -210,7 +224,8 @@ private:
+                float accumDistance,
+                float scalar,
+                float* energy,
+-               float& delay);
++               float& delay,
++               float& even);
+ 
+     void bounce(const IScene& scene,
+                 int bounce,
+diff --git a/core/src/core/sampling.cpp b/core/src/core/sampling.cpp
+index a36904d..7908bc2 100644
+--- a/core/src/core/sampling.cpp
++++ b/core/src/core/sampling.cpp
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: the same rays in each run.
++
+ #include "sampling.h"
+ 
+ #include <fstream>
+@@ -27,7 +29,7 @@ namespace ipl {
+ // --------------------------------------------------------------------------------------------------------------------
+ 
+ RandomNumberGenerator::RandomNumberGenerator()
+-    : mGenerator(static_cast<int>(time(NULL)))
++    : mGenerator(1)
+     , mUniformDistribution(0, std::numeric_limits<int>::max())
+     , mUniformDistributionNormalized(0.0f, 1.0f)
+ {}
+diff --git a/core/src/core/simulation_manager.h b/core/src/core/simulation_manager.h
+index 080c01f..291a770 100644
+--- a/core/src/core/simulation_manager.h
++++ b/core/src/core/simulation_manager.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: it tells what still flies.
++
+ #pragma once
+ 
+ #include "direct_simulator.h"
+@@ -190,6 +192,11 @@ public:
+ 
+     void simulatePathing(SimulationData& source, ProbeNeighborhood& sourceProbeNeighborhood, ProbeNeighborhood& listenerProbeNeighborhood);
+ 
++    vector<IPLFlight> flights() const
++    {
++        return mReflectionSimulator->flights();
++    }
++
+ private:
+     bool mEnableDirect;
+     bool mEnableIndirect;
+diff --git a/core/src/core/sse_float4.h b/core/src/core/sse_float4.h
+index 8bb0a57..8f5af05 100644
+--- a/core/src/core/sse_float4.h
++++ b/core/src/core/sse_float4.h
+@@ -14,6 +14,8 @@
+ // limitations under the License.
+ //
+ 
++// Changed for Prostor: what is asked to be aligned need not be, for some tables are not.
++
+ #pragma once
+ 
+ #include <emmintrin.h>
+@@ -168,7 +170,7 @@ namespace float4
+     // Aligned load.
+     inline float4_t load(const float* p)
+     {
+-        return _mm_load_ps(p);
++        return _mm_loadu_ps(p);
+     }
+ 
+     // Unaligned load.
+@@ -187,7 +189,7 @@ namespace float4
+     inline void store(float* p,
+                       float4_t x)
+     {
+-        _mm_store_ps(p, x);
++        _mm_storeu_ps(p, x);
+     }
+ 
+     // Unaligned store.
+diff --git a/core/src/core/triple_buffer.h b/core/src/core/triple_buffer.h
+index 1ddf337..fb7a542 100644
+--- a/core/src/core/triple_buffer.h
++++ b/core/src/core/triple_buffer.h
+@@ -14,6 +14,9 @@
+ // limitations under the License.
+ //
+ 
++
++// Changed for Prostor: the reader gets the newest that was written; in the original what is written while nobody reads is lost.
++
+ #pragma once
+ 
+ #include <atomic>
+@@ -29,46 +32,47 @@ class TripleBuffer
+ {
+ public:
+     unique_ptr<T>       writeBuffer;
+-    unique_ptr<T>       shareBuffer;
+     unique_ptr<T>       readBuffer;
+ 
+     TripleBuffer()
+-        : mNewDataWritten(false)
++        : mShared(0)
+     {}
+ 
++    ~TripleBuffer()
++    {
++        readBuffer.reset(reinterpret_cast<T*>(mShared.load() & ~kNew));
++    }
++
+     template <typename... Args>
+     void initBuffers(Args&&... args)
+     {
+         writeBuffer = ipl::make_unique<T>(std::forward<Args>(args)...);
+-        shareBuffer = ipl::make_unique<T>(std::forward<Args>(args)...);
+         readBuffer  = ipl::make_unique<T>(std::forward<Args>(args)...);
++        mShared = reinterpret_cast<uintptr_t>(ipl::make_unique<T>(std::forward<Args>(args)...).release());
+     }
+ 
+     void commitWriteBuffer()
+     {
+-        if (!mNewDataWritten)
+-        {
+-            shareBuffer.swap(writeBuffer);
+-            mNewDataWritten = true;
+-        }
++        const auto older = mShared.exchange(reinterpret_cast<uintptr_t>(writeBuffer.release()) | kNew);
++        writeBuffer.reset(reinterpret_cast<T*>(older & ~kNew));
+     }
+ 
+     bool updateReadBuffer()
+     {
+-        auto newDataRead = false;
+-
+-        if (mNewDataWritten)
+-        {
+-            readBuffer.swap(shareBuffer);
+-            newDataRead = true;
+-            mNewDataWritten = false;
+-        }
++        // only a reader takes the mark away
++        if ((mShared.load() & kNew) == 0)
++            return false;
+ 
+-        return newDataRead;
++        const auto newest = mShared.exchange(reinterpret_cast<uintptr_t>(readBuffer.release()));
++        readBuffer.reset(reinterpret_cast<T*>(newest & ~kNew));
++        return true;
+     }
+ 
+ private:
+-    std::atomic<bool>   mNewDataWritten;
++    // An object lies at an even address: the last bit tells that nobody has read it yet.
++    static const uintptr_t kNew = 1;
++
++    std::atomic<uintptr_t> mShared;
+ };
+ 
+ }

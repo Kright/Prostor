@@ -42,6 +42,15 @@ class LampLightSuite extends GlslDeviceSuite, Tolerance {
     candela * share * share * (3 - 2 * share) * left * left / (metres * metres + lensArea / Math.PI)
   }
 
+  private def lumenOf(beam: Beam): Double = {
+    val count = 200_000
+    (0 until count).map { i =>
+      val z = 1 - (2 * i + 1.0) / count
+      val across = Math.sqrt(1 - z * z)
+      beam.towards(across * Math.cos(2.39996323 * i), across * Math.sin(2.39996323 * i), z)
+    }.sum * 4 * Math.PI / count
+  }
+
   /** the lux of lamps of a grid each or of one, at places */
   private def luxOf(rows: ArraySeq[LampRow], volumes: ArraySeq[LampVolume], places: ArraySeq[Pga3dPoint], isMoving: Int => Boolean, cell: Double = 0)
                    (using device: VulkanDevice): ArraySeq[Answer] = withScope { scope =>
@@ -81,6 +90,34 @@ class LampLightSuite extends GlslDeviceSuite, Tolerance {
     for (isMoving <- ArraySeq[Int => Boolean](_ => false, _ => true)) {
       val found = luxOf(ArraySeq.fill(300)(row), ArraySeq.fill(300)(LampVolume.of(lamp, pose)), places, isMoving).map(_.y.toDouble)
       assert(found(0) === 30.0 +- 0.1 && found(1) === 3000.0 / 3600 * 0.757 +- 0.01)
+    }
+  }
+
+  deviceTest("cells of air around a lamp have all of its light, wherever in its cell the lamp is and however it is turned, and those behind it have none") {
+    val random = new Random(11)
+    val headlamp = Lamp(Beam.picture(way => if (Math.abs(way.x / way.z) < 0.7 && Math.abs(way.y / way.z) < 0.34) 3000 * Math.exp(-Math.pow(way.x / way.z / 0.4, 2)) else 0, width = 1.4, height = 0.68), LampColor.white, reach = 120)
+    val lamps = ArraySeq("a headlamp" -> headlamp, "a cone" -> Lamp(Beam.cone(1000, 0.3, 0.6), LampColor.white, reach = 120), "a lamp all around" -> Lamp(Beam.point(1000), LampColor.white, reach = 120))
+    withScope { scope =>
+      val pictures = scope(new BeamPictures)
+      for ((name, lamp) <- lamps; cell <- ArraySeq(0.35, 1.05, 3.15)) {
+        val shares = for (_ <- 0 until 8) yield {
+          val at = eye + TestCameras.vector(random, limit = 0.5 * cell)
+          val pose = Pga3dTranslator.addVector(at.toVectorUnsafe).geometric(TestCameras.rotor(random))
+          val cells = for (x <- ArraySeq.range(-5, 6); y <- ArraySeq.range(-5, 6); z <- ArraySeq.range(-5, 6)) yield eye + Pga3dVector(x, y, z) * cell
+          val found = luxOf(ArraySeq(LampRow.of(lamp, pictures(lamp.beam), Placement(pose), SeenArea.none)), ArraySeq(LampVolume.of(lamp, pose)), cells, _ => false, cell).map(_.y.toDouble)
+          for ((lux, place) <- found.zip(cells) if name != "a lamp all around" && (place - at).antiDotI(pose.axisZ) < -1.5 * cell) assert(lux == 0, s"$name, $cell m")
+
+          // of the light in a ball of two and a half cells: along each way it is candela by the metres of it
+          val radius = 2.5 * cell
+          val inBall = (for ((lux, place) <- found.zip(cells)) yield {
+            val part = ArraySeq.tabulate(1000)(i => place + Pga3dVector((i % 10 + 0.5) / 10 - 0.5, (i / 10 % 10 + 0.5) / 10 - 0.5, (i / 100 + 0.5) / 10 - 0.5) * cell)
+            lux * part.count(p => (p - at).norm < radius) / 1000
+          }).sum * cell * cell * cell
+          inBall / (radius * lumenOf(lamp.beam))
+        }
+        info(f"$name, $cell m: ${shares.map(share => f"$share%.2f").mkString(" ")}")
+        assert(shares.min > 0.8 && shares.max < 1.05)
+      }
     }
   }
 

@@ -2,20 +2,21 @@ package me.kright.prostor.examples.drift
 
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dVector}
 import me.kright.prostor.engine.FrameInput
+import me.kright.prostor.examples.sounds.Gamepad
 import me.kright.prostor.model.Placement
-import org.lwjgl.glfw.GLFW.GLFW_KEY_C
+import org.lwjgl.glfw.GLFW.*
 import org.scalatest.funsuite.AnyFunSuite
 
 class CarCameraSuite extends AnyFunSuite {
   private val dt = 1.0 / 60
   private val car = Placement.at(3, 0, -5, yaw = 0.7).pose
 
-  private def turned(camera: CarCamera, seconds: Double, car: Pga3dMotor = car)(ask: FrameInput => Unit): Unit = {
+  private def turned(camera: CarCamera, seconds: Double, car: Pga3dMotor = car, pad: Gamepad = new Gamepad)(ask: FrameInput => Unit): Unit = {
     val input = new FrameInput
     for (_ <- 0 until (seconds / dt).round.toInt) {
       input.begin()
       ask(input)
-      camera.turn(input, car, dt)
+      camera.turn(input, pad, car, dt)
     }
   }
 
@@ -57,6 +58,27 @@ class CarCameraSuite extends AnyFunSuite {
     assert((place(camera) - turnedTo).norm < 1e-3, "it waits")
     turned(camera, 3)(_ => ())
     assert(isBehind(camera), place(camera).toString)
+  }
+
+  test("the right stick turns it to where it is moved, and it comes back a second after the thumb lets go; Y is another view") {
+    val pad = new Gamepad
+    def hold(aside: Double, down: Double, buttons: Int = 0): Gamepad = {
+      pad.hold(buttons, Map(GLFW_GAMEPAD_AXIS_RIGHT_X -> aside, GLFW_GAMEPAD_AXIS_RIGHT_Y -> down))
+      pad
+    }
+
+    val camera = settled()
+    turned(camera, 0.5, pad = hold(1, 0))(_ => ())
+    val right = place(camera)
+    assert(poseOf(camera, car).axisZ.antiDotI(car.axisX) < -0.5 && right.x > 3, "it looks to the right, so it stands on the left")
+    turned(camera, CarCamera.patienceOfStick - 0.1, pad = hold(0, 0))(_ => ())
+    assert((place(camera) - right).norm < 1e-3, "it waits")
+    turned(camera, 3, pad = pad)(_ => ())
+    assert(isBehind(camera), place(camera).toString)
+    turned(camera, 0.2, pad = hold(0, 1))(_ => ())
+    assert(place(camera).y > 2.5, "it looks down")
+    turned(camera, dt, pad = hold(0, 0, 1 << GLFW_GAMEPAD_BUTTON_Y))(_ => ())
+    assert(camera.view == DriftView.seat)
   }
 
   test("the wheel brings it nearer and farther, neither into the car nor out of sight") {

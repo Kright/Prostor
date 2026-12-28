@@ -71,15 +71,17 @@ class MaterialPipelinesSuite extends MaterialSuite {
         asked.map(_.get.nn)
       }
       assert(all.forall(_.lazyZip(all(0)).forall(_ eq _)))
-      val found = for (coverage <- MaterialCoverage.values; doubleSided <- ArraySeq(false, true); wideIndices <- ArraySeq(false, true); isThin <- ArraySeq(false, coverage.isSolid).distinct) yield {
-        val bucket = DrawBucket("tinted", coverage, doubleSided, wideIndices, isThin = isThin)
+      val found = for (coverage <- MaterialCoverage.values; doubleSided <- ArraySeq(false, true); wideIndices <- ArraySeq(false, true); variant <- MaterialVariant.allOf(coverage)) yield {
+        val bucket = DrawBucket("tinted", coverage, doubleSided, wideIndices, variant = variant)
         val color = made.color(bucket, HdrPicture.formats())
         if (!coverage.isSolid) ArraySeq(color)
         else ArraySeq(color, made.depth(bucket, formats), made.color(bucket, formats, isSwitching = true), made.depth(bucket, formats, isSwitching = true))
       }
       assert(found.flatten.distinct.forall(pipeline => all(0).exists(_ eq pipeline)))
       val opaque = DrawBucket("tinted", MaterialCoverage.Opaque, doubleSided = false, wideIndices = false)
-      assert(!(made.color(opaque, formats) eq made.color(opaque.copy(isThin = true), formats)))
+      assert(!(made.color(opaque, formats) eq made.color(opaque.copy(variant = MaterialVariant.Thin), formats)))
+      val glass = opaque.copy(coverage = MaterialCoverage.Blended)
+      assert((made.color(glass, formats) eq made.color(glass.copy(variant = MaterialVariant.Tinted), formats)) == !device.has(VulkanFeature.DualSourceBlend))
       assert(all(0).forall(pipeline => found.flatten.exists(_ eq pipeline)))
     }
   }

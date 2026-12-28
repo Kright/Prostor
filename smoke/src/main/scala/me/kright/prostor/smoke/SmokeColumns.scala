@@ -14,8 +14,8 @@ private[smoke] final class SmokeColumns(programs: SmokePrograms, field: EyeField
   private val sliced = new SlicedEyeField(field, texel, slices, SmokeColumns.evenly, SmokeColumns.endOf(settings, slices))
   private val width = sliced.width
   private val height = sliced.height
-  /** the light of the cells along the ways, by slice, a quarter as fine */
-  private val ways: VulkanImage = scope.addOrCloseScope(SmokeColumns.table("ways", width / 4 * 8, height / 4 * Math.ceilDiv(slices, 8)))
+  /** the light of the cells along the ways, by slice */
+  private val ways: VulkanImage = scope.addOrCloseScope(SmokeColumns.table("ways", width / SmokeColumns.waysTexels * 8, height / SmokeColumns.waysTexels * Math.ceilDiv(slices, 8)))
   val whole: VulkanImage = scope.addOrCloseScope(SmokeColumns.table("whole", width, height))
   val volume: VulkanImage = scope.addOrCloseScope(SmokeColumns.table("volume", width / 2 * 8, height / 2 * Math.ceilDiv(slices, 8)))
 
@@ -48,6 +48,9 @@ private[smoke] final class SmokeColumns(programs: SmokePrograms, field: EyeField
 
 
 private[smoke] object SmokeColumns {
+  /** of the map, that one of the light by slice is wide */
+  val waysTexels = 4
+
   /** m: up to here the slices are about even */
   private val evenly = 1.6
 

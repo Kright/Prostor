@@ -33,7 +33,8 @@ ivec2 sliceTexel(ivec2 tile, ivec2 texel, int slice) {
 // `at` is in texels of the map, a texel of the table is `coarser` times as wide
 vec4 sliceOfTable(uint table, uint linear, EyeSlices map, int coarser, vec2 at, int slice) {
   vec2 tile = vec2(map.width, map.height) / float(coarser);
-  vec2 inside = clamp(at / float(coarser), vec2(0.5), tile - 0.5);
+  // not on the middle of the outer texels: by a last bit the next tile would be read with them, and nobody may have written it
+  vec2 inside = clamp(at / float(coarser), vec2(0.51), tile - 0.51);
   vec2 tiles = vec2(8.0, float((map.slices + 7) / 8));
   return textureLod(sampler2D(textures[table], samplers[linear]), (vec2(slice & 7, slice >> 3) + inside / tile) / tiles, 0.0);
 }

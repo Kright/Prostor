@@ -112,6 +112,25 @@ class SceneBlendedSuite extends SceneSuite {
     }
   }
 
+  deviceTest("grey and coloured panes and a film that stand in any order are seen one through another") {
+    if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+    withScene(dark, new OneVersion(0)) { scene =>
+      def glass(name: String, color: LinearColor): Material = Material(name, transmission = 1, roughness = 0.1, specular = 0, doubleSided = true, baseColor = color)
+      val (amber, grey, green) = (glass("amber", LinearColor(0.9, 0.4, 0.1)), glass("grey", LinearColor(0.5, 0.5, 0.5)), glass("green", LinearColor(0.3, 0.8, 0.4)))
+      add(scene, TestShapes.wall(20), glowing("lamp"), ahead(12))
+      val panes = ArraySeq(amber, grey, green, red).map(add(scene, TestShapes.wall(8), _, ahead(10)))
+      for (order <- ArraySeq(0, 1, 2, 3).permutations) {
+        for ((number, i) <- order.zipWithIndex) scene.move(panes(number), ahead(10.0 - 2 * i))
+        val expected = order.foldLeft(ArraySeq(1.0, 1.0, 1.0)) { (light, number) =>
+          val color = panes(number).parts(0).material.value.baseColor
+          if (number == 3) ArraySeq(0.5 * light(0) + 0.5, 0.5 * light(1), 0.5 * light(2)) else ArraySeq(light(0) * color.r, light(1) * color.g, light(2) * color.b)
+        }
+        val seen = drawn(scene, looking(zero, 16, 16)).nits(8, 8)
+        for ((a, b) <- ArraySeq(seen.r, seen.g, seen.b).lazyZip(expected)) assert(Math.abs(a / glow - b) < 3e-3, s"$order: $seen, not $expected")
+      }
+    }
+  }
+
   deviceTest("two eyes of one headset see what each would see alone") {
     withScene(daylight, new OneVersion(0), TestTypes.tinted) { scene =>
       withDraws(daylight, TestTypes.tinted) { draws =>

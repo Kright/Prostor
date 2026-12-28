@@ -3,7 +3,7 @@ package me.kright.prostor.scene
 import me.kright.gametools.util.CloseableScope
 import me.kright.prostor.model.{MapRole, Material}
 import me.kright.prostor.scene.gpu.{MaterialTable, ShownImages}
-import me.kright.prostor.vulkan.VulkanTicket
+import me.kright.prostor.vulkan.{VulkanFeature, VulkanTicket}
 
 /** A material of a [[SceneModel]]. Changed by [[Scene.change]].
  *
@@ -30,7 +30,9 @@ final class SceneMaterial private[scene](private[scene] val table: MaterialTable
   /** what it is drawn as, or seen as by rays, in place of what it asks for, in words; null if all see it as it is */
   def note: String | Null = {
     val slot = value.slot
-    if (slot == null) null
+    if (MaterialVariant.of(value) == MaterialVariant.Tinted && !table.hasTints) {
+      s"$this lets each channel through by the mean of its colour: the card has no `${VulkanFeature.DualSourceBlend.vulkanName}`"
+    } else if (slot == null) null
     else if (slot.name != materialType.name) s"$this is for the type '${slot.name}', which the scene was not given: it is drawn as '${materialType.name}'"
     else if (hasRays && isGreyForRays) s"rays see $this without its colour, which only the maps of its slot have: `raytracing/README.md`, What to know"
     else null
@@ -38,8 +40,7 @@ final class SceneMaterial private[scene](private[scene] val table: MaterialTable
 
   /** who has given `baseColor` the mean of the maps has given it a hue; what is seen through a pane has a colour of its own */
   private def isGreyForRays: Boolean = {
-    val color = value.baseColor
-    color.r == color.g && color.g == color.b && value.baseColorMap == null && value.transmission == 0 && value.slot.nn.maps.valuesIterator.exists(_.role == MapRole.Color)
+    !MaterialVariant.hasHue(value.baseColor) && value.baseColorMap == null && value.transmission == 0 && value.slot.nn.maps.valuesIterator.exists(_.role == MapRole.Color)
   }
 
   override def toString: String = s"material '${value.name}'"

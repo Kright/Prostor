@@ -135,8 +135,11 @@ lamps.write(list, viewpoint, count = 0, sun = sun)(…)                         
 - **Begun anew, by pieces.** Two things need the whole level: the sun has turned, or the viewpoint has gone one width of it along the light, when the depth runs out (the first level each second for a car that drives
   towards a low sun, the third every 8 s). It is drawn into a spare image, 1/8 a frame, and takes the old one's place with its last piece; the spare serves one level at a time, the one that has
   waited the longest: with the finest first a quick sun starves the far ones. A sun so quick that this is too slow gets more pieces a frame, a whole map at most, of one level after another. Whole in one frame are the first maps, those of another light, of a sun that jumps by over 0.05 rad, and those after a list that was given up.
+  - **The spare follows the eye while it is drawn**, as a level does: where pieces are drawn already, what comes in goes with the next one. A shader counts on a map around the eye of its frame (`SunLevel.reach`); one that stood where the eye was 8 frames ago, 5 m at 40 m/s,
+    gave for one frame the texels of its other side, a dark streak along the border of a level when the eye went away from the sun. One out of its depth, after a cut of the eye, is begun anew. At 125 km/h over a town with 6000 trees the frame of the change took 23 to 30 µs before and after on the 4080, a piece up to 45;
+    to follow only in that frame took 1 to 3 µs more there.
 - **The sun turns by steps**, those that shift by half a texel the shadow of the tallest thing: the way from what casts to its shadow is the span of heights of all that casts by the sine of the sun, 30 m at least. For that way by a real clock
-  a step is 3 s for the first level, 72 s for the fourth. The span is that of boxes, `CasterTrack.heights`, 1024 things looked at a frame and only while the sun turns; by balls a level field of 800 m would be 1130 m high.
+  a step is 3 s for the first level, 72 s for the fourth. The span is that of boxes, or of places alone where a shader gives the heights (`VertexMovement.givesHeight`), without what is smaller than a millimetre, `CasterTrack.heights`, 1024 things looked at a frame and only while the sun turns; by balls a level field of 800 m would be 1130 m high.
   With a day in a minute levels lag, and `SunMaps.lag` tells by how much. The cosine is by the true sun. A precise box has steps for what is in it alone: the shadow of a hill goes through a cabin that stands by jumps.
   - **With 30 m for every scene the shadows of hills jumped** (`islands` at 17:27, the sun 8° high, its clock 36 times as fast, ridges 2 km and more from their shadows): the levels of 324, 972 and 2916 m every 2, 6 and 18 s, by 10, 32 and 95 m; by a real clock
     as far, 36 times rarer. Pixels of 960×540 that change by over 10 % in one frame: 18 500 in the worst of 600 frames then, 1130 now, 80 if all levels are drawn anew in each frame. An edge now goes by about half a texel of its level.
@@ -157,10 +160,12 @@ lamps.write(list, viewpoint, count = 0, sun = sun)(…)                         
 - One light casts, `lights(0)`, the brightest by `Illuminance.luminance` as `Environment.lights` promises, at night the moon; the others shine without shadows. Nobody here looks for the brightest again: by another rule smoke, whose `airSunShare` is of the first light, had none. One weaker than `leastLux` does not: then `LampList.sunLight` is −1 as if there were no maps, the maps stay and are drawn anew at once
   when a light casts again. It is a number and not a word about the moon, for a light of the sky has no name here; the sun is under 1 lx when all but its rim has set.
 - **LODs are those `select` has chosen.** A strip is drawn when its things are far, so the version in a map may be coarser than on the screen later, by a texel at most: a finer level is there first.
+  Where versions wait for structures of rays that would not hold, so the track tells of a thing that gets the one it has waited for (`scene/DESIGN.md`, "Versions that are ready").
 
 ## 4. Lamps
 - **The grid** (`LampGrid`) is of the world, one for all views, and has two parts; a place asks the first that has it. `LampBlocks`: 256 × 64 × 256 m around the viewpoint, cells alike, found by one read. `LampCube`: a cube around all lamps, cut into
   4×4×4 cells, a cell of over 3 lamps again, and so on. A cone is tested as a cone, against the cube of a cell and not the ball around it.
+  Cells within `LampVolume.beside`, 1.5 m, of a lamp have it whatever way it shines, for the air there: `town-three` 0.9 % dearer, 0.01 ms, `street-night-three` and `road-lamps` 0.5.
 - **Near cells are of 4 m**, or of 8 and so on to 64, the smallest for which the lamps there find room: `LampGrid(room)`, 240 000 numbers, 1 MB. So a town of 30 m has 4 m, one of 63 m has 8 mostly, a stadium of 300 lamps of 200 m has 16.
   A cell of the cube is cut only if more than half of its lamps reach less far than its side. Lamps that all reach one place are not parted by cells: such a place costs what its lamps cost, and only a shorter reach helps.
 - **What is built anew**: near, the blocks of 4×4×4 cells that a lamp shone or shines into, if its place, turn, reach or cone has changed, by `put` and `remove`, and those that come in as the viewpoint goes, 64 of 1024 each 16 m. The cube is built whole at any such change.
@@ -377,6 +382,11 @@ What a program sees of it is in `README.md`, 5: the engine keeps to the numbers 
 
 **A place in the air**, of smoke or haze, has neither a triangle nor a reflector. `sunShare` and `litShare` take a triangle or a slope of 0: such a place shades nothing by itself and needs no bias. `airLight` gives the light there for a cube
 of air: `airLampCount(light, place)`, for each `airLamp(light, place, i, cell, towards, metres)`, the lux with its shadow, and `airSunShare(light, place, towards, cell)`. Shadows are the mean of 8 places of the cube, four texels each. It works in a compute pass, behind the eye and outside the view too. None of these pieces knows a scene.
+
+**Within three cells of a lamp**, `luxNearLamp`, the light at the middle of a cube is not that of the cube: a headlamp lit one cell of 1 m alone, a square on the picture, and by where in its cell it stood gave the air around it 0.55 to 3.1 of its light, mostly too little. There the beam is cut into 16 parts, 4×4 of
+a window or rings of a cone, and each gives a soft ball of 1.4 cells its integral along the way through it. Cells around a lamp have 0.83 to 0.97 of the light, whatever the place and the turn. Four shadows, one for four parts: one for each took a half of the added time.
+A ball reaches behind the lamp by its radius, so with cells of 1 m the air there glows to some 1 m. `Beam.around` has no parts, for it may be bright where none looks: it is lit by the middle of a cell as ever.
+Balls of 1.1 cells, the least whose sum over cells does not depend on the place, still showed the corners of cells; those of 1.7 only blur more.
 
 **What is read for a pixel** is told by `light_read`: `sunMapsAt` and `lampsAt`, for the views of a scene (`SceneView.SunMaps`, `SceneView.Lamps`); another `SceneLighting` gives both in its `viewGlsl` or has no such views.
 

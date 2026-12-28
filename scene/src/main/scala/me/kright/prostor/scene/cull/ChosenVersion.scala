@@ -54,7 +54,7 @@ object ChosenVersion {
     s"""// gives: ChosenVersion chosenVersion(int version, int eighths); ChosenVersion shownWith(ChosenVersion chosen, int samples)
        |// gives: int eighthsOf(ChosenVersion chosen); int versionOf(ChosenVersion chosen); bool isEnding(ChosenVersion chosen); int nextOf(ChosenVersion chosen)
        |// gives: ChosenVersion endingVersion(int version, int eighths); ChosenVersion beginningVersion(int version, int eighths); bool isBeginning(ChosenVersion chosen)
-       |// gives: int finerOf(ChosenVersion chosen)
+       |// gives: int finerOf(ChosenVersion chosen); bool isBetweenVersions(ChosenVersion chosen)
        |ChosenVersion chosenVersion(int version, int eighths) { return ChosenVersion(version | eighths << ${eighths.shift}); }
        |int versionOf(ChosenVersion chosen) { return ${version.glsl("chosen.bits")}; }
        |int eighthsOf(ChosenVersion chosen) { return ${eighths.glsl("chosen.bits")}; }
@@ -64,6 +64,7 @@ object ChosenVersion {
        |bool isBeginning(ChosenVersion chosen) { return ${beginning.glsl("chosen.bits")} != 0; }
        |// the eighths are what is there of it
        |ChosenVersion beginningVersion(int version, int eighths) { return ChosenVersion(version | eighths << ${eighths.shift} | 1 << ${beginning.shift}); }
+       |bool isBetweenVersions(ChosenVersion chosen) { return eighthsOf(chosen) > 0 && !isEnding(chosen) && !isBeginning(chosen); }
        |// what has the other samples: 0 is nothing
        |int finerOf(ChosenVersion chosen) { return isBeginning(chosen) ? 0 : versionOf(chosen); }
        |// what the eighths belong to: 0 is nothing

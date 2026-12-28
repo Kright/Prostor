@@ -85,6 +85,14 @@ class SunMapsSuite extends SceneSuite {
 
   private def requireShadows(sun: SunScene, balls: ArraySeq[CastingBall], eye: Pga3dPoint, towards: Pga3dVector, random: Random, within: Double, what: String)
                             (using VulkanDevice): Unit = {
+    val (dark, light) = shadowsOfFrame(sun, balls, eye, towards, random, within, what)
+    info(s"$what: $dark in the shadow, $light in the light")
+    assert(dark > 50 && light > 500)
+  }
+
+  /** @return places that are in the shadow and in the light in one more frame, each as it has to be */
+  private def shadowsOfFrame(sun: SunScene, balls: ArraySeq[CastingBall], eye: Pga3dPoint, towards: Pga3dVector, random: Random, within: Double, what: String)
+                            (using VulkanDevice): (dark: Int, light: Int) = {
     val asked = places(random, eye, count = 4000, within)
     val found = sun.frame(from(eye), asked)
     var dark, light = 0
@@ -97,8 +105,7 @@ class SunMapsSuite extends SceneSuite {
         if (known == 0) dark += 1 else light += 1
       }
     }
-    info(s"$what: $dark in the shadow, $light in the light")
-    assert(dark > 50 && light > 500)
+    (dark, light)
   }
 
   deviceTest("a place is in the shadow where something is on the way to the sun, in all levels, on the floor and in the air") {
@@ -183,6 +190,106 @@ class SunMapsSuite extends SceneSuite {
       }
       assert(renewals >= 2 && renewals <= 8)
       requireAsDrawnAtOnce(sun, start + towards * 120 - Pga3dVector(0, towards.y * 120, 0), "towards the sun")
+    }
+  }
+
+  /** on the ground, as evenly over each level and a little past its border */
+  private def field(eye: Pga3dPoint, settings: SunShadows): ArraySeq[(place: Pga3dPoint, triangle: Pga3dVector)] = {
+    val side = 60
+    ArraySeq.tabulate(settings.levels * side * side) { i =>
+      val half = 1.1 * settings.texelOf(i / (side * side)) * settings.side / 2
+      def off(k: Int): Double = half * ((k + 0.5) * 2 / side - 1)
+      (Pga3dPoint(eye.x + off(i % side), 0, eye.z + off(i / side % side)), up)
+    }
+  }
+
+  /** a level field without things
+   *
+   * @param turn of the sun, radians a frame
+   * @param way  of the eye from its place in the frame before, by the number of the frame */
+  private def requireLit(what: String, turn: Double, frames: Int = 80)(way: Int => Pga3dVector)(using VulkanDevice): Unit = {
+    val height = 0.7
+    val suns = new TestSuns(ArraySeq(TestSuns.sun(TestSuns.at(height))))
+    val settings = SunShadows()
+    withSun(suns, settings) { sun =>
+      floor(sun.scene)
+      var eye = start
+      sun.frame(from(eye))
+      var last = sun.maps.levels.map(_.map)
+      var renewals, darkFrames, dark = 0
+      for (frame <- 1 to frames) {
+        eye += way(frame)
+        suns.lights = ArraySeq(TestSuns.sun(TestSuns.at(height + turn * frame)))
+        val inShadow = sun.frame(from(eye), field(eye, settings)).count(_ < 0.99)
+        dark += inShadow
+        if (inShadow > 0) darkFrames += 1
+        val now = sun.maps.levels.map(_.map)
+        renewals += now.zip(last).count(_ ne _)
+        last = now
+      }
+      info(s"$what: $renewals maps have taken the place of others; $dark places in the shadow, in $darkFrames frames")
+      assert(renewals > 0 && dark == 0, what)
+    }
+  }
+
+  /** on the ground, a unit vector */
+  private val toSun = Pga3dVector(TestSuns.at(0).x, 0, TestSuns.at(0).z)
+  private val acrossSun = Pga3dVector(-toSun.z, 0, toSun.x)
+
+  deviceTest("a level field has no shadow in any frame, however fast the eye goes over it and however long a frame is") {
+    for ((name, direction) <- ArraySeq(("to the sun", toSun), ("from it", -toSun), ("across", acrossSun), ("aslant", (acrossSun - toSun) * Math.sqrt(0.5)));
+         (speed, seconds) <- ArraySeq((40.0, 1 / 60.0), (40.0, 1 / 20.0), (90.0, 1 / 60.0))) {
+      requireLit(f"$name, $speed m/s, frames of $seconds%.3f s", turn = quickTurn)(_ => direction * (speed * seconds))
+    }
+    requireLit("from a sun that stands, 40 m/s", turn = 0)(_ => toSun * (-40 / 60.0))
+    requireLit("from a sun that stands, 40 m/s, each 13th frame of 0.25 s", turn = 0)(frame => toSun * (if (frame % 13 == 0) -10 else -40 / 60.0))
+    requireLit("from a sun as quick as maps can go, 40 m/s", turn = 1e-3)(_ => toSun * (-40 / 60.0))
+  }
+
+  deviceTest("a level field has no shadow when the eye is put to another place while a map is drawn anew") {
+    for ((name, cut) <- ArraySeq(("across", acrossSun * 30), ("far across", acrossSun * 700), ("from the sun", toSun * -60), ("far from the sun", toSun * -500), ("to the sun", toSun * 60))) {
+      requireLit(s"$name each 11th frame", turn = quickTurn)(frame => if (frame % 11 == 0) cut else toSun * (if (cut == toSun * 60) -4 else 4))
+    }
+  }
+
+  /** Balls that stand on a floor.
+   *
+   * @param way of the eye from its place in the frame before, by the number of the frame */
+  private def requireShadowsOnWay(what: String, frames: Int)(way: Int => Pga3dVector)(using VulkanDevice): Unit = {
+    val suns = new TestSuns(ArraySeq(TestSuns.sun(TestSuns.at(0.6))))
+    withSun(suns) { sun =>
+      floor(sun.scene)
+      val random = new Random(8)
+      val things = balls(sun.scene, random, count = 400, within = 150)
+      var eye = start
+      sun.frame(from(eye))
+      var last = sun.maps.levels(0).map
+      var renewals, dark = 0
+      for (frame <- 1 to frames) {
+        eye += way(frame)
+        // all of the turn moves no shadow by a texel
+        val towards = TestSuns.at(0.6 + 1e-5 * frame)
+        suns.lights = ArraySeq(TestSuns.sun(towards))
+        dark += shadowsOfFrame(sun, things, eye, towards, random, within = 150, s"$what, frame $frame").dark
+        if (sun.maps.levels(0).map ne last) renewals += 1
+        last = sun.maps.levels(0).map
+      }
+      info(s"$what: the first level drawn anew $renewals times, $dark places in the shadow")
+      assert(renewals > 0 && dark > 30 * frames)
+    }
+  }
+
+  deviceTest("what stands has its shadows in each frame while maps take the place of others around an eye at 40 m/s") {
+    for ((name, direction) <- ArraySeq(("to the sun", toSun), ("from it", -toSun), ("across", acrossSun))) {
+      requireShadowsOnWay(name, frames = 120)(_ => direction * (40 / 60.0))
+    }
+  }
+
+  deviceTest("a map that is begun between two cuts and out of its depth after them does not take the place of one that will do") {
+    for ((name, direction) <- ArraySeq(("to the sun", toSun), ("from it", -toSun))) {
+      requireShadowsOnWay(s"58 m $name and 126 m back", frames = 20) { frame =>
+        if (frame == 1) direction * 58 else if (frame == 3) direction * -126 else Pga3dVector.zero
+      }
     }
   }
 

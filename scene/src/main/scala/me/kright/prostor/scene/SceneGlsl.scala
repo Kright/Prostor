@@ -30,9 +30,9 @@ object SceneGlsl {
       |""".stripMargin, sampling, MaterialRow.glsl)
 
   val unmoved: GlslPiece = new GlslPiece("unmoved", ArraySeq.empty,
-    """// gives: vec3 movedPlace(VertexPoint at, MaterialRow row)
+    """// gives: vec3 movedPlace(inout VertexPoint at, MaterialRow row)
       |// takes: vertex_point
-      |vec3 movedPlace(VertexPoint at, MaterialRow row) { return at.place; }
+      |vec3 movedPlace(inout VertexPoint at, MaterialRow row) { return at.place; }
       |""".stripMargin, vertexPoint)
 
   /** `scenePosition` */
@@ -75,7 +75,7 @@ object SceneGlsl {
 
   /** The light of what the depth has already.
    *
-   * @param isThin of [[MaterialCoverage.isThin]] */
+   * @param isThin of [[MaterialVariant.Thin]] */
   def opaque(environment: GlslPiece, surfaceOf: GlslPiece, lit: GlslPiece, isSwitching: Boolean, isThin: Boolean): GlslPiece = {
     val ofThin = new GlslPiece(if (isThin) "of_thin" else "of_solid", ArraySeq.empty, s"// gives: const bool isOfThin\nconst bool isOfThin = $isThin;\n")
     piece("opaque.frag", surfacePoint, triangleOf, surfaceOf, lit, EnvironmentGlsl.throughAir(environment), coverOwned(isSwitching), ofThin)
@@ -83,6 +83,9 @@ object SceneGlsl {
 
   /** for `VulkanBlend.Premultiplied` */
   def blended(surfaceOf: GlslPiece, lit: GlslPiece): GlslPiece = piece("blended.frag", surfacePoint, surfaceOf, lit)
+
+  /** of [[MaterialVariant.Tinted]], for `VulkanBlend.PremultipliedByChannel` */
+  def tinted(surfaceOf: GlslPiece, lit: GlslPiece): GlslPiece = piece("tinted.frag", surfacePoint, surfaceOf, lit)
 
   /** as [[surfaceVertex]], and it tells which object it is */
   def viewedVertex(movedPlace: GlslPiece, isSwitching: Boolean): GlslPiece =
@@ -141,7 +144,8 @@ object SceneGlsl {
     }
     val culling = ArraySeq(VersionsPass.shader(new LodByError(pixels = 1)), CullPass.shader, CullPass.ofShown, CullPass.ofUncovered, PyramidPass.shader, StartsPass.shader, CommandsPass.shader,
       BlendedPass.shader, BonesPass.shader, ShadowCuller.shader, MeshletShaders.count, MeshletShaders.batches, MeshletShaders.cull, MeshletShaders.cullUncovered, MeshletShaders.commands, CommandsPass.withMeshlets)
-    val others = ArraySeq(share, shareOfSurface, blended(standard.surface, lit), CoveringProgram.vertex, SceneBackground.fragment(environment),
+    val ofReady = if (reflections.sendsRays) ArraySeq(VersionsPass.amongReady(new LodByError(pixels = 1))) else ArraySeq.empty[GlslPiece]
+    val others = ArraySeq(share, shareOfSurface, blended(standard.surface, lit), tinted(standard.surface, lit), CoveringProgram.vertex, SceneBackground.fragment(environment),
       RecordChanges.shader(GpuStruct.derived[RecordChangesPush[MaterialRow]]), RecordChanges.shader(GpuStruct.derived[RecordChangesPush[LodVersion]]),
       RecordChanges.shader(GpuStruct.derived[RecordChangesPush[VersionMeshlets]]))
     val rays = raysViewed(environment, lighting, reflections)
@@ -149,7 +153,7 @@ object SceneGlsl {
     val otherViews = ArraySeq(viewOver(standard.surface, lighting, rays, hasBarycentrics = true), viewOver(standard.surface, PlainLighting, rays, hasBarycentrics = false), ViewPainter.fragment, pick(standard.surface))
     // the depth is drawn without the light
     val litVertices = for (isSwitching <- ArraySeq(false, true) if !(lighting eq PlainLighting)) yield surfaceVertex(standard.movedPlace, lighting.lensGlsl, isSwitching)
-    variants ++ litVertices ++ views ++ otherViews ++ culling ++ others
+    variants ++ litVertices ++ views ++ otherViews ++ culling ++ ofReady ++ others
   }
 
   private def viewOf(surfaceOf: GlslPiece, lighting: SceneLighting, rays: GlslPiece, hasBarycentrics: Boolean, isSwitching: Boolean, over: GlslPiece): GlslPiece = {
@@ -182,6 +186,15 @@ object SceneGlsl {
        |  flat vec3 emission;     // a factor
        |} passed;
        |""".stripMargin)
+
+  /** which of two versions a pixel of a switch is of */
+  val shownSide: GlslPiece = new GlslPiece("shown_side", ArraySeq.empty,
+    """// gives: const int sideOfWhole; const int sideOfFiner; const int sideOfCoarser; int shownSide
+      |const int sideOfWhole = 0;
+      |const int sideOfFiner = 1;
+      |const int sideOfCoarser = 2;
+      |int shownSide = sideOfWhole;
+      |""".stripMargin)
 
   // The samples of a pixel that a version has go from the vertices to the pixels in the variants for a switch alone. There gl_SampleMask is
   // written for every pixel: what a shader leaves out of it is undefined.
@@ -224,10 +237,13 @@ object SceneGlsl {
     if (!isSwitching) new GlslPiece(variant("cover_owned", isSwitching), ArraySeq.empty, "// gives: void coverOwnedSamples()\nvoid coverOwnedSamples() {}\n")
     else new GlslPiece(variant("cover_owned", isSwitching), ArraySeq.empty,
       """// gives: void coverOwnedSamples()
-        |// takes: owned_in, samples
+        |// takes: owned_in, samples, shown_side
         |layout(early_fragment_tests) in;
-        |void coverOwnedSamples() { gl_SampleMask[0] = samplesOf(ownedSamples(), 1.0); }
-        |""".stripMargin, samples, ownedIn(isSwitching))
+        |void coverOwnedSamples() {
+        |  gl_SampleMask[0] = samplesOf(ownedSamples(), 1.0);
+        |  shownSide = ownedSamples().x == 0 ? sideOfFiner : sideOfCoarser;
+        |}
+        |""".stripMargin, samples, ownedIn(isSwitching), shownSide)
   }
 
   /** another text has another name, for a replacement of one is none of the other */

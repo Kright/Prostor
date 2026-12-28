@@ -6,7 +6,7 @@
 - **Not there and never will be:** browsers and phones: the engine is low-level, right over Vulkan. **Currently no macOS.**
 
 It is a library for the JVM over Vulkan 1.3. Your code has the loop, in Scala 3; the engine draws the world, from one line for a model to passes and shaders of your own.
-It is **not** a whole game engine: it has no physics and no sound, and its editor builds scenes, not games. It is version 0.1: calls may still change.
+It is **not** a whole game engine: it has no physics, sound is a library beside it, [`prostor-sound`](sound/README.md), with [a head for headphones, and walls that hide and echo](acoustics/README.md) and [engines, tyres and the wind](voices/README.md), and its editor builds scenes, not games. It is version 0.1: calls may still change.
 
 **Its page**, with notes on how it is made: [kright.me/en/prostor](https://kright.me/en/prostor).
 
@@ -18,9 +18,9 @@ It is **not** a whole game engine: it has no physics and no sound, and its edito
 | ![above the clouds](docs/pictures/clouds.jpg) | ![stars over a plane](docs/pictures/stars.jpg) | ![the shore in polished wings](docs/pictures/reflections.jpg) |
 | **Clouds to fly through.** `islands`, Tab, "above the clouds" | **Real stars, by place and hour.** `islands`, Tab, "stars" | **Reflections by rays**, in polished metal. `islands`, Tab, "reflections" |
 | ![a street at night](docs/pictures/night.jpg) | ![smoke of tyres](docs/pictures/drift.jpg) | ![the editor](docs/pictures/editor.jpg) |
-| **Lamps with shadows, and rays.** `drift 23`, along the street | **Smoke of tyres** that the low sun shines through. `drift 19.5` | **The editor.** `editor/run examples/yard/blockout.jsonl` |
+| **Lamps with shadows, and rays.** `drift 23`, the street to the church | **Smoke of tyres** that the low sun shines through. `drift 19.5` | **The editor.** `editor/run examples/yard/blockout.jsonl` |
 
-The whole commands are in "Try it". All pictures are frames of the engine, made smaller and not touched otherwise. The lantern of the street is a model of Khronos, CC0, the roadster is a file of [`drift`](examples/drift/README.md); all else is made in code.
+The whole commands are in "Try it". All pictures are frames of the engine, made smaller and not touched otherwise. The roadster is a file of [`drift`](examples/drift/README.md); all else is made in code.
 
 ## Made to be used by agents
 `docs/wishes.md` goes from a wish to a line of code, `docs/faults.md` from what looks wrong to its cause; their lines are compiled by tests. A game runs without a window into a PNG. Errors and `app.explain(node)` say in words what is wrong, scenes are files of text.
@@ -112,17 +112,17 @@ From the snapshots of Maven Central: the line `resolvers` above is for them, and
 **Next: [`docs/guide.md`](docs/guide.md)**, from an empty folder to a yard with lanterns, a sunset, keys and text, step by step.
 
 ## Try it
-In this folder, with sbt. The first start compiles the engine for some minutes. `tools/models Lantern`, once, brings the lanterns of `drift`, 9 MB; without them magenta boxes stand there.
+In this folder, with sbt. The first start compiles the engine for some minutes.
 
 **Begin with the plane**, `islands`: most of what the engine can do is in it, one press of Tab away. Then the car, then the editor.
 
 | | What to look at | Keys |
 |---|---|---|
 | `sbt islands/run` | a flight over islands; **Tab** goes to noon, a sunset, the clouds, a village at dusk, the stars, and switches what makes each picture | the mouse steers, Shift and Ctrl the throttle, C a free camera, F1 all keys |
-| `sbt drift/run` | a roadster at dusk on a square, whose tyres smoke and leave tracks, and a street with lanterns round a block; `"drift/run 13 0.8"` is noon under clouds, `23` a night | W, S, A D, the space bar locks the rear wheels; the mouse and the wheel look round, C to the seat and aside |
+| `sbt drift/run` | a roadster at dusk in an old town, whose tyres smoke and leave tracks; windows light up as it grows dark; `"drift/run 13 0.8"` is noon under clouds, `23` a night | W, S, A D, the space bar locks the rear wheels, Shift is the clutch; the mouse and the wheel look round, C to the seat and aside, F1 all keys |
 | `sbt "editor/run examples/yard/blockout.jsonl"` | a street of boxes and ramps with the car of `drift`, to be built further | menus at the top; a click chooses, G R S move, turn, scale, F3 finds a command |
 
-F1 shows what a frame costs, in `islands` F3. A model of yours: `sbt "viewer/run car.glb"`, the middle button goes round it, the right one turns the sun.
+F1 shows what a frame costs, in `islands` and `drift` F3. A model of yours: `sbt "viewer/run car.glb"`, the middle button goes round it, the right one turns the sun.
 The other examples are small and technical, their code is worth more than their picture: [`examples/README.md`](examples/README.md).
 
 ## Where to read on
@@ -136,7 +136,7 @@ In this order, only as far as needed.
 | [`engine/README.md`](engine/README.md) | the upper layer; its sections 1 to 3 are all that most games call |
 | [`examples/README.md`](examples/README.md) | programs to run and to copy from, a folder each; `islands` is a whole game |
 | [`examples/editor/README.md`](examples/editor/README.md) | to look at a model, to build a scene |
-| `README.md` of a module | when a line of `wishes` leads there: [`model`](model/README.md), [`sky`](sky/README.md), [`scene`](scene/README.md), [`light`](light/README.md), [`smoke`](smoke/README.md), [`loading`](loading/README.md), [`tracks`](tracks/README.md), [`tone`](tone/README.md), [`text`](text/README.md), [`view`](view/README.md) for shaders of your own |
+| `README.md` of a module | when a line of `wishes` leads there: [`model`](model/README.md), [`sky`](sky/README.md), [`scene`](scene/README.md), [`light`](light/README.md), [`smoke`](smoke/README.md), [`loading`](loading/README.md), [`tracks`](tracks/README.md), [`nature`](nature/README.md), [`tone`](tone/README.md), [`text`](text/README.md), [`view`](view/README.md) for shaders of your own |
 
 **Not for who makes a game**: every `DESIGN.md`, `docs/decisions.md`, `docs/worlds.md` and `docs/meshlets.md`: they are for who changes the engine.
 [`docs/architecture.md`](docs/architecture.md) tells how the modules lie, for who takes some of them without the rest; `AGENTS.md` and [`docs/code-style.md`](docs/code-style.md) are the rules for work on the engine itself.

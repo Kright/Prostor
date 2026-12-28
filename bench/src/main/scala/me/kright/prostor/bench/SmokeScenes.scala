@@ -3,8 +3,9 @@ package me.kright.prostor.bench
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.*
 import me.kright.prostor.engine.camera.FlyingCamera
-import me.kright.prostor.examples.street.{CarModel, buildSquare}
-import me.kright.prostor.view.Displays
+import me.kright.prostor.examples.street.{CarBeams, CarModel, buildSquare}
+import me.kright.prostor.light.LightGlsl
+import me.kright.prostor.view.{Displays, Exposure}
 import me.kright.prostor.model.*
 import me.kright.prostor.sky.Clouds
 import me.kright.prostor.smoke.{Smoke, SmokeKind, SmokeSettings}
@@ -52,6 +53,23 @@ object SmokeScenes {
     })
   }
 
+  /** the lamps of a car that stands aside, over a low layer of smoke */
+  private def layer(name: String, by: String, settings: SmokeSettings): BenchScene = new BenchScene(name, s"beams of headlamps in smoke on the ground, by night from 25 m above, $by: straight edges, no squares of the cells", width = 1280, height = 800, isTimed = true,
+    environment = _ => new Smoke(BenchSky(height = -0.5, aside = 0.5), LightGlsl.airLight))((app, _) => {
+    val smoke = smokeOf(app)
+    smoke.settings = settings
+    buildSquare(app)
+    for (side <- ArraySeq(-0.6, 0.6)) app.lights.add(CarBeams.low, Placement.at(-13, 0.65, -8, yaw = -1.1) * Placement.at(side, 0, 0))
+    val sources = ArraySeq.fill(8)(smoke.source(SmokeKind.tyre.copy(rise = 0)))
+    for (i <- 0 until 600) {
+      for ((source, k) <- sources.zipWithIndex) source.emit(Pga3dPoint(2.4 * k - 8.4, 0.3, 9 * Math.sin(0.02 * i + k)), Pga3dVector.zero, amount = 8)
+      smoke.advance(1.0 / 60)
+    }
+    app.exposure = Exposure.ofEv100(2)
+    val view = app.look(Placement.looking(Pga3dPoint(0, 25, -1), Pga3dPoint(0, 0, 0)).pose, fovY = 0.7)
+    () => BenchView(view)
+  })
+
   /** m/s */
   private val planeSpeed = 100.0
   private val trail = SmokeKind(radius = 0.4, rise = 0, spread = 0.3, life = 10, billows = 0.9, fineness = 0.25, turbulence = 0.2)
@@ -97,5 +115,6 @@ object SmokeScenes {
     planeTrail("smoke-trail-along", "the same from behind the plane, back along the trail, clouds before and behind it", eye = Pga3dVector(12, 3, 0), lookBehind = 150, clouds = Clouds(cover = 0.5, base = 550), displays = 3),
     burnout("smoke", "clouds of a car before houses: their light, their shadow on the ground, their edges", Pga3dPoint(3, 2, -14), isTimed = true),
     burnout("smoke-three", "the eye at their edge on three displays, 7680x1440: one map for all, over a seam", Pga3dPoint(-2.5, 1.3, -4), displays = 3, isTimed = true),
-    burnout("smoke-mirrors", "from the seat of that car, on three displays: no smoke in the cabin, all of it in the mirrors", eye = null, displays = 3, isTimed = true))
+    burnout("smoke-mirrors", "from the seat of that car, on three displays: no smoke in the cabin, all of it in the mirrors", eye = null, displays = 3, isTimed = true),
+    layer("smoke-above", "by the usual settings", SmokeSettings()), layer("smoke-above-light", "by those of a weak card", SmokeSettings.light))
 }

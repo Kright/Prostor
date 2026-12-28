@@ -75,7 +75,7 @@ class AppShadersSuite extends ProstorAppTests {
       app.scope(new ScreenChart(app.glsl))
       app.scope(new MonitorChart(app.glsl))
       emptyTurn(app)
-      val ofRays = if (app.limits.hasRays) Set.empty else Set("gather_rays.comp", "ray_frame", "ray_reflections", "ray_thing", "rays_viewed")
+      val ofRays = if (app.limits.hasRays) Set.empty else Set("gather_rays.comp", "ray_frame", "ray_reflections", "ray_thing", "rays_viewed", "versions_ready")
       val ofTriangles = if (app.device.has(VulkanFeature.Barycentrics)) "triangle_unknown" else "triangle_pixels"
       val ofType = Set("ray", "ray, own", "after ray")
       assert(app.glsl.names.toSet -- ofType == EngineGlsl.shaders.flatMap(_.pieces).map(_.name).toSet - "plain_environment" - "smoke_far" - "no_lamps" - "view_unlit" - ofTriangles -- ofRays)

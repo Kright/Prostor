@@ -35,6 +35,7 @@ private[vulkan] final class VulkanPipelineBuilder(program: VulkanProgram, state:
     require(targets.colors.isEmpty || program.stages.length == 2,
       s"$label is ${program.shape}, without a fragment shader, and is to draw colour: $targets")
     targets.requireOn(device.physical, label)
+    if (state.blend.hasTwoOutputs) device.requireHas(VulkanFeature.DualSourceBlend, label)
     if (program.stages.length == 2) program.requireColors(targets.colors, state.blend)
     if (state.depthClamp) device.requireHas(VulkanFeature.DepthClamp, label)
     if (state.blend != VulkanBlend.Opaque) for (format <- targets.colors) {

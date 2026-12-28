@@ -37,6 +37,8 @@ final class CasterHeights private[scene](motion: CasterMotion) {
     val y = ball.center.y
     // the ball around a wide field is as high as the field is wide; few balls go past what is known, and the box is asked for those
     if (y - ball.r < lowest || y + ball.r > highest) {
+      if (ball.r - motion.objects.partAt(slot).nn.material.materialType.reach < CasterHeights.leastRadius) return
+
       val half = Math.min(halfHeight(slot), ball.r)
       lowest = Math.min(lowest, y - half)
       highest = Math.max(highest, y + half)
@@ -46,6 +48,7 @@ final class CasterHeights private[scene](motion: CasterMotion) {
   /** of the box of the mesh, whose middle is that of the ball */
   private def halfHeight(slot: Int): Double = {
     val part = motion.objects.partAt(slot).nn
+    if (part.material.materialType.givesHeight) return 0
     if (part.mesh.mayChange) return Double.PositiveInfinity
 
     val node = part.node
@@ -63,4 +66,6 @@ final class CasterHeights private[scene](motion: CasterMotion) {
 private object CasterHeights {
   /** things a call, some microseconds */
   private inline val atOnce = 1024
+  /** metres: a tenth of the finest texel. What is smaller casts nothing, and is hidden so, far below all else */
+  private inline val leastRadius = 0.001
 }

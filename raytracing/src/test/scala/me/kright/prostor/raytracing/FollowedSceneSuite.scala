@@ -2,7 +2,7 @@ package me.kright.prostor.raytracing
 
 import me.kright.gametools.pga3d.Pga3dVector
 import me.kright.prostor.view.{TestCameras, Viewpoint}
-import me.kright.prostor.scene.{LodRule, SceneSuite}
+import me.kright.prostor.scene.{LodRule, SceneGlsl, SceneSuite}
 import me.kright.prostor.vulkan.VulkanTestData.withScope
 import me.kright.prostor.vulkan.{VulkanDevice, VulkanProgram, VulkanRays}
 
@@ -14,14 +14,14 @@ trait FollowedSceneSuite extends SceneSuite, VulkanRays {
     """if (i >= push.count) return;
       |  TestRay ray = push.rays.at[i];
       |  rayQueryEXT query;
-      |  rayQueryInitializeEXT(query, accelerationStructureEXT(push.through), gl_RayFlagsOpaqueEXT, 0xff, ray.from, 0.0, ray.along, ray.metres);
+      |  rayQueryInitializeEXT(query, accelerationStructureEXT(push.through), gl_RayFlagsOpaqueEXT, rayMaskOf(sideOfWhole), ray.from, 0.0, ray.along, ray.metres);
       |  while (rayQueryProceedEXT(query)) {}
       |  MetThing met = MetThing(-1.0, -1, -1, 0);
       |  if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
       |    int thing = int(rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT(query, true));
       |    met = MetThing(rayQueryGetIntersectionTEXT(query, true), rayQueryGetIntersectionInstanceCustomIndexEXT(query, true), rayVersionOf(thing), int(isRayGlass(thing)));
       |  }
-      |  push.met.at[i] = met;""".stripMargin, functions = RayThing.glsl.text))
+      |  push.met.at[i] = met;""".stripMargin, functions = SceneGlsl.shownSide.text + RayThing.glsl.text))
 
   protected def withFollowed(lods: LodRule[?], hasMeshlets: Boolean = false)(body: FollowedScene => Unit)(using VulkanDevice): Unit =
     withScope(scope => body(new FollowedScene(scope, glsl, scope(metProgram()), lods, small, hasMeshlets)))

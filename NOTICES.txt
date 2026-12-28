@@ -62,7 +62,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
-2. The MIT License in the words of X.Org: protocols of Wayland, in GLFW for Linux
+2. The MIT License in the words of X.Org: protocols of Wayland, in GLFW and SDL for Linux; parts of SDL
 ====================================================================================================
 
 Copyright © 2022 Kenny Levinsen
@@ -82,6 +82,34 @@ Copyright © 2013 Jasper St. Pierre
 Copyright © 2010-2013 Intel Corporation
 Copyright © 2015-2017 Samsung Electronics Co., Ltd
 Copyright © 2015-2017 Red Hat Inc.
+Copyright © 2024 Xaver Hugl
+Copyright 2019 Sebastian Wick
+Copyright 2019 Erwin Burema
+Copyright 2020 AMD
+Copyright 2020-2024 Collabora, Ltd.
+Copyright 2024 Xaver Hugl
+Copyright 2022-2025 Red Hat, Inc.
+Copyright 2018 The Chromium Authors
+Copyright 2023 Simon Ser
+Copyright © 2023 Joshua Ashton for Valve Software
+Copyright © 2023 Xaver Hugl
+Copyright © 2017 Collabora, Ltd.
+Copyright © 2017 Red Hat Inc.
+Copyright © 2024 Neal Gompa
+Copyright © 2024 Matthias Klumpp
+Copyright © 2024 Vlad Zahorodnii
+Copyright © 2015, 2016 Red Hat
+Copyright 2014 © Stephen "Lyude" Chandler Paul
+Copyright 2015-2016 © Red Hat, Inc.
+Copyright © 2023 Carlos Garnacho
+Copyright © 2015-2016 Red Hat Inc.
+Copyright © 2023-2024 Matthias Klumpp
+Copyright © 2024 David Edmundson
+Copyright (C) 2003-2006,2008 Jamey Sharp, Josh Triplett
+Copyright © 2009 Red Hat, Inc.
+Copyright 1990-1992,1999,2000,2004,2009,2010 Oracle and/or its affiliates.
+Copyright 2007 Red Hat, Inc.
+Copyright (c) 2007 Red Hat, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a
 copy of this software and associated documentation files (the "Software"),
@@ -110,6 +138,7 @@ Vulkan, and what LWJGL is made of       Copyright (c) 2013-2014 The Khronos Grou
 SPIRV-Headers, in shaderc               Copyright (c) 2015-2024 The Khronos Group Inc.
 glslang, parts of its preprocessor      Copyright (c) 2014-2016 The Khronos Group Inc.
 headers of OpenGL, in libktx            Copyright (c) 2008-2020 The Khronos Group Inc.
+headers of OpenGL and EGL, in SDL       Copyright (c) 2007-2020 The Khronos Group Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a
 copy of this software and/or associated documentation files (the
@@ -170,13 +199,15 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
-5. The zlib/libpng License: GLFW, and zlib in FreeType
+5. The zlib/libpng License: GLFW, SDL, and zlib in FreeType
 ====================================================================================================
 
 GLFW                      Copyright (c) 2002-2006 Marcus Geelnard
                           Copyright (c) 2006-2019 Camilla Löwy
 parts of GLFW             Copyright (c) 2012 Torsten Walluhn, Copyright (c) 2014 Jonas Ådahl, Copyright (c) 2016 Google Inc.
 mappings of gamepads      Copyright (C) 1997-2013 Sam Lantinga
+SDL 3.4.14                Copyright (C) 1997-2026 Sam Lantinga
+parts of SDL              Copyright (c) 1998-2021 Gareth McCaughan, Copyright (C) 2001-2011 Andreas Schiffler
 zlib, in FreeType         Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler
 
 This software is provided 'as-is', without any express or implied
@@ -596,7 +627,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
-10. Windows alone: the runtime of MinGW-w64 in libktx and in imgui-java, and winpthreads in libktx
+10. Windows alone: the runtime of MinGW-w64 in libktx, in Steam Audio and in imgui-java, and winpthreads in the first two
 ====================================================================================================
 
 MinGW-w64 runtime licensing
@@ -892,6 +923,10 @@ libktx, dfdutils                      Copyright Mark Callow, The Khronos Group I
 Basis Universal, in libktx            Copyright © 2016-2026 Binomial LLC
 its decoder of ASTC                   Copyright The Android Open Source Project
 astcenc, in libktx                    Copyright Arm Limited, Jose Fonseca, Olaf Bernstein
+Steam Audio 4.8.1                     Copyright 2017-2023 Valve Corporation. All rights reserved.
+                                      Changed for Prostor: the files that were changed say so, tools/acoustics-natives.patch of its repository
+Spherical Harmonics Library, in it    Copyright 2015 Google Inc. All Rights Reserved.
+FlatBuffers, its headers in it        Copyright 2014, 2017 Google Inc. All rights reserved.
 
 NOTICE of Scala. What it says of the compiler is left out: a program holds the library alone.
 
@@ -1227,10 +1262,255 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ====================================================================================================
-13. What asks for no notice
+13. SDL 3.4.14, parts of it: BSD of 3 clauses, and older words of the MIT License
 ====================================================================================================
 
-libgcc and libstdc++ of GCC, in libktx and, for Windows, in imgui-java: GPL 3 with the GCC Runtime Library Exception 3.1, which lets a program hold them under terms of its own;
+hidapi
+Copyright (c) 2010, Alan Ott, Signal 11 Software
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of Signal 11 Software nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------------------------------------------
+
+yuv2rgb
+Copyright (c) 2016, Adrien Descamps
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of yuv2rgb nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------------------------------------------
+
+the header of OpenVR
+Copyright (c) 2015, Valve Corporation
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation and/or
+   other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------------------------------------------
+
+a protocol of Wayland, on Linux
+Copyright © 2012, 2013 Intel Corporation
+Copyright © 2015, 2016 Jan Arne Petersen
+Copyright © 2017, 2018 Red Hat, Inc.
+Copyright © 2018       Purism SPC
+
+Permission to use, copy, modify, distribute, and sell this
+software and its documentation for any purpose is hereby granted
+without fee, provided that the above copyright notice appear in
+all copies and that both that copyright notice and this permission
+notice appear in supporting documentation, and that the name of
+the copyright holders not be used in advertising or publicity
+pertaining to distribution of the software without specific,
+written prior permission.  The copyright holders make no
+representations about the suitability of this software for any
+purpose.  It is provided "as is" without express or implied
+warranty.
+
+THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+
+the settings of X, on Linux
+Copyright © 2001, 2007 Red Hat, Inc.
+Copyright 2024 Igalia S.L.
+
+Permission to use, copy, modify, distribute, and sell this software and its
+documentation for any purpose is hereby granted without fee, provided that
+the above copyright notice appear in all copies and that both that
+copyright notice and this permission notice appear in supporting
+documentation, and that the name of Red Hat not be used in advertising or
+publicity pertaining to distribution of the software without specific,
+written prior permission.  Red Hat makes no representations about the
+suitability of this software for any purpose.  It is provided "as is"
+without express or implied warranty.
+
+RED HAT DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS, IN NO EVENT SHALL RED HAT
+BE LIABLE FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION
+OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Author:  Owen Taylor, Red Hat, Inc.
+
+----------------------------------------------------------------------------------------------------
+
+the functions of mathematics
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+====================================================================================================
+14. Steam Audio, parts of it: PFFFT, and the CIPIC HRTF Database, whose measured head is in it with its bass levelled for Prostor
+====================================================================================================
+
+PFFFT, with FFTPACK in it
+
+Copyright (c) 2020  Dario Mambro ( dario.mambro@gmail.com )
+Copyright (c) 2019  Hayati Ayguen ( h_ayguen@web.de )
+Copyright (c) 2013  Julien Pommier ( pommier@modartt.com )
+
+Copyright (c) 2004 the University Corporation for Atmospheric
+Research ("UCAR"). All rights reserved. Developed by NCAR's
+Computational and Information Systems Laboratory, UCAR,
+www.cisl.ucar.edu.
+
+Redistribution and use of the Software in source and binary forms,
+with or without modification, is permitted provided that the
+following conditions are met:
+
+- Neither the names of NCAR's Computational and Information Systems
+Laboratory, the University Corporation for Atmospheric Research,
+nor the names of its sponsors or contributors may be used to
+endorse or promote products derived from this Software without
+specific prior written permission.  
+
+- Redistributions of source code must retain the above copyright
+notices, this list of conditions, and the disclaimer below.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions, and the disclaimer below in the
+documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
+SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+
+CIPIC HRTF Database
+
+Sponsorship
+
+  This work was supported by the National Science Foundation under Grants
+  IRI-9619339 and ITR-0086075. Any opinions, findings and conclusions or
+  recommendations expressed in this material are those of the authors, and
+  do not necessarily reflect the views of the National Science Foundation.
+
+Copyright
+
+Copyright (c) 2001 The Regents of the University of California. All Rights Reserved
+
+Disclaimer
+
+THE REGENTS OF THE UNIVERSITY OF CALIFORNIA MAKE NO REPRESENTATION OR
+WARRANTIES WITH RESPECT TO THE CONTENTS HEREOF AND SPECIFICALLY DISCLAIM ANY
+IMPLIED WARRANTIES OR MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE.
+
+Further, the Regents of the University of California reserve the right to
+revise this software and/or documentation and to make changes from time to
+time in the content hereof without obligation of the Regents of the University
+of California to notify any person of such revision or change.
+
+Use of Materials
+
+The Regents of the University of California hereby grant users permission to
+reproduce and/or use materials available therein for any purpose- educational,
+research or commercial. However, each reproduction of any part of the
+materials must include the copyright notice, if it is present.
+
+In addition, as a courtesy, if these materials are used in published research,
+this use should be acknowledged in the publication. If these materials are
+used in the development of commercial products, the Regents of the University
+of California request that written acknowledgment of such use be sent to:
+
+     CIPIC- Center for Image Processing and Integrated Computing
+     University of California
+     1 Shields Avenue
+     Davis, CA 95616-8553
+
+====================================================================================================
+15. What asks for no notice
+====================================================================================================
+
+libgcc and libstdc++ of GCC, in libktx, in Steam Audio and, for Windows, in imgui-java: GPL 3 with the GCC Runtime Library Exception 3.1, which lets a program hold them under terms of its own;
 https://www.gnu.org/licenses/gcc-exception-3.1.html
 miniz and pvpngreader, in libktx: public domain
+miniz, dlmalloc and a few functions, in SDL: public domain
 the stars, from the Henry Draper Catalogue by the copy of NASA, and the face of the moon, from NASA's Lunar Reconnaissance Orbiter: public domain

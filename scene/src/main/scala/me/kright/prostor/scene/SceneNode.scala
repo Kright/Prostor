@@ -40,6 +40,10 @@ final class SceneNode(val name: String,
   private[scene] var group = -1
   // set by [[Scene]], for all below it too
   private[scene] var isShown = true
+  /** -1, or while no view shows it, for it waits for its versions: the time of [[ReadyVersions]] when it came */
+  private[scene] var waitsSince = -1
+  /** of [[ReadyVersions]], when [[Scene.letStand]] was asked last */
+  private[scene] var waitedAt = -1
   /** a sum of [[ViewKind]]`.bit` */
   private[scene] var seenIn = ViewKind.all
   /** -1 where the distance chooses */

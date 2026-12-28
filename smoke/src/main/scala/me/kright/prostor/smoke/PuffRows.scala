@@ -13,6 +13,8 @@ private[smoke] final class PuffRows(motion: SmokeMotion) {
   /** for each: the bits of the distance, then its source and its number there. The floats above 0 are in the order of their bits */
   private var keys = new Array[Long](256)
   private var amount, amountLeft = 0.0
+  /** by how large and dense it is seen: the smoke, the sum of its heights over the eye and that of their squares */
+  private var seen, seenAbove, seenAbove2 = 0.0
   /** of the last [[gather]] */
   private var eyeX, eyeY, eyeZ, farthest, texel = 0.0
 
@@ -38,11 +40,23 @@ private[smoke] final class PuffRows(motion: SmokeMotion) {
     isTinted = false
     amount = 0
     amountLeft = 0
+    seen = 0
+    seenAbove = 0
+    seenAbove2 = 0
     low.set(Double.PositiveInfinity, Double.PositiveInfinity, Double.PositiveInfinity)
     high.set(Double.NegativeInfinity, Double.NegativeInfinity, Double.NegativeInfinity)
     for (source <- FastRange(motion.sources.length)) gather(source)
     evenness = if (amount > 0) amountLeft / amount else 1
     Arrays.sort(keys, 0, size)
+  }
+
+  /** The height nearest to that of the eye where the smoke it sees is, m in the world. By the mean and the spread and not by the box: one puff that is gone does not move it. */
+  def heightOfSmoke: Double = {
+    if (seen == 0) return eyeY
+
+    val mean = seenAbove / seen
+    val spread = 2 * Math.sqrt(Math.max(seenAbove2 / seen - mean * mean, 0))
+    eyeY + Math.clamp(0.0, mean - spread, mean + spread)
   }
 
   def write(list: VulkanCommandList, origin: Pga3dPoint): GpuAddress[GpuPuff] = list.write(size) { i =>
@@ -100,6 +114,10 @@ private[smoke] final class PuffRows(motion: SmokeMotion) {
         val here = Math.max(puff.amount + puff.gain * passed, 0) * leftAt(metres)
         amount += here
         amountLeft += here * Math.exp(-PuffRows.gaps * billows * billows)
+        val share = here / (1 + metres * metres)
+        seen += share
+        seenAbove += share * (y - eyeY)
+        seenAbove2 += share * (y - eyeY) * (y - eyeY)
         low.set(Math.min(low.x, x - radius), Math.min(low.y, y - radius), Math.min(low.z, z - radius))
         high.set(Math.max(high.x, x + radius), Math.max(high.y, y + radius), Math.max(high.z, z + radius))
       }

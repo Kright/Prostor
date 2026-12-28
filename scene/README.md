@@ -57,7 +57,7 @@ scene.add(far, Placement.id, under = house)
 val r = scene.ballOf(house).nn.r
 scene.lod(house, NodeLod(distances = ArraySeq(Math.max(150 * factor - r, 1)), childrenAreVersions = true))
 ```
-  All share one ball, so one is there at each distance; two nodes by `end` and `begin` can leave a hole. A far one hidden from shadows takes the shadow away.
+  All share one ball, so one is always there; two nodes by `end` and `begin` can leave a hole. A far one hidden from shadows has none.
 - **Those of a file** are mostly to the centre: take off `r`, after the `factor` of the player, down to 0 for `begin` and 1 for `end`. If near and far overlap or gape, take the larger.
 - **Softly or at once**: `lodBand` of the settings, 0.01 at first, 0: at once. Four frames to pass it are enough: 1 % at a walk, 5 % at 30 m/s, 0.3 ms of the Deck. With one sample a pixel all switch at once.
 
@@ -67,7 +67,7 @@ scene.lod(house, NodeLod(distances = ArraySeq(Math.max(150 * factor - r, 1)), ch
 ## 3. Materials
 `Material`: `model/README.md`.
 - **A window is one sheet, `doubleSided`, with its front outwards**: its back mirrors no sky, or it gets a grey veil. Objects are sorted whole: a pane is its own mesh.
-  Over 1280×800: 19 µs on the RTX 4080, Deck 480.
+  Over 1280×800: 19 µs on the RTX 4080, Deck 480. **Coloured by `baseColor` or a map**, not by your GLSL alone.
 - **Markings** of a road, tracks, patches: `MaterialState.Marking(layer)`, a mesh in the ground or just above, a higher over a lower. With vertices where the ground bends; cut a long one.
   Over 1280×800: 23 µs and 1.0 ms.
 
@@ -85,7 +85,7 @@ val wetRoad = MaterialType("wet_road", """
 `types = ArraySeq(wetRoad)` of `ProstorApp` or `Scene` takes it; a material has `slot = MaterialSlot("wet_road", numbers, maps)`. Two: the example `islands`.
 ```scala signatures
 MaterialType(name, surface, movement = null, uses = ArraySeq.empty, isTraced = false, parameters)
-VertexMovement(glsl, reach, movesShadow = true)  // `vec3 moved(VertexPoint at, Wet own)`, by `reach` metres at most, in every pass
+VertexMovement(glsl, reach, movesShadow = true, givesHeight = false)  // `vec3 moved(VertexPoint at, Wet own)`, by `reach` metres; `inout`: colour too. givesHeight: hills of a flat mesh
 model.parameters(name, materialType): SceneParameters[P]  // `scene.change(road, Wet(level, puddles))`: 8 bytes, every frame if need be
 ```
 ```glsl
@@ -121,9 +121,10 @@ scene.mirrors.isOn = true  // false: the sky in every glass
 scene.mirrors.choice: MirrorChoice  // with rays, which glass has a picture: MirrorsByPixels(), MirrorsByCamera, MirrorsByRays
 ```
 - **`turn`**: the mesh stays and shows what it would turned about its middle by a `Pga3dRotor` of its node, but for `clearance` metres before it: more than its rim is high, or a gap shows. `Pga3dRotor.id` for that alone.
-  To aim: `Pga3dRotor.rotation(normal, (toEye + toRoad).normalizedByNorm)`, all unit.
-- **The glass is a metal**: `baseColor` is its tint, `metallic` how clean it is. A hollow one is refused. Lines and your passes are not there. A convex one puts near things aside, not by rays.
+  Aim: `Pga3dRotor.rotation(normal, (toEye + toRoad).normalizedByNorm)`, all unit.
+- **The glass is a metal**: `baseColor` is its tint, `metallic` how clean it is. A hollow one is refused. Lines and your passes are not there. A convex one puts near things aside; not by rays.
 - **Price** of three mirrors, ms: 0.4 of the RTX 4080 at 7680×1440; two on the Deck 0.7 to 1.1, 0.3 to 0.7 with `scale` 0.5.
+- **Water, a wet floor**: `scene.mirrors.level.height = 0.0` draws the world upside down for each display, `NaN` ends it; `levelMirrored` of `LevelMirror.glsl` shows it in your material. `prostor-nature` has a sea.
 - **Small ones, of other cars, without rays**: `fade`, pixels of the longer side on a display. From `whole` down a picture gives way to the sky, from `gone` down is none: nine cars 0.65 ms for 1.04.
 
 ## 5. What moves
@@ -160,13 +161,13 @@ scene.bend(loaded, bones)
 val hits = app.pick(app.input.x, app.input.y)  // from front to back; empty: the sky
 val behind = app.pick(app.input.x, app.input.y, without = hits.take(1).map(_.node.root))  // through all of the first
 ```
-- **A `SceneHit`**: `node`, `part`, `stand`, `place` in the world, `pixels` from the mouse. Up to four in the pixel, then within 4 pixels.
-- Holes of leaves are not hit, nor smoke, lines, your passes; glass and mirrors are.
+- **A `SceneHit`**: `node`, `part`, `stand`, `place` in the world, `pixels` from the mouse. Up to four in the pixel, or within 4.
+- Not hit: holes of leaves, smoke, lines, your passes; glass and mirrors are.
 - **It waits** for the last frame and 0.5 to 0.8 ms, first 0.1 s unless an `app.work` did `scene.preparePicks()`. `app.beginPick(x, y)` never: `ready` is null at first; close it.
 - `scene.ballOf(node)`: a ball around all that is drawn at it and below it, hidden too; or null.
 
 `docs/faults.md` first. `app.explain(car.root)` says why a thing is seen or not, `app.counts` what is drawn, `app.view = SceneView.Overdraw` paints a number instead of the light.
-- **`explain`**, of all below the node too: who hides it, the material, the version and what chose it, on each display whether it is seen, covered or how far beyond which side, its shadow.
+- **`explain`**, of all below the node too: who hides it, the material, the version and what chose it, on each display if it is seen, covered or how far aside, its shadow.
   What is black at night or under your passes is seen for it.
 - **Without an app**: `scene.explain`, `scene.count`, `scene.views`, `scene.memory`; `DESIGN.md`, 8.
 
@@ -179,8 +180,8 @@ def isWorthLoading(scene: Scene, rock: GeometrySize, imageBytes: Long): Boolean 
   scene.geometry.fillWith(rock) < 0.85 && scene.images.fits(imageBytes)
 ```
 - **`SceneLimits.ofCard()`**: half of the free.
-- **What does not fit is refused** by a `SceneLimitException` of `load` or `nextFrame`, the scene stays. Past `objects` and `materials` nothing is, a frame takes 2 to 9 ms.
-- Fuller than 85 % some meshes find no hole. `vertexShare`: `scene.geometry.taken.vertexShare` of a world that stands.
+- **What does not fit is refused** by a `SceneLimitException` of `load` or `nextFrame`, the scene stays. Past `objects` and `materials` a frame takes 2 to 9 ms; before: `scene.reserve(n)`.
+- Over 85 % some fit no hole. `vertexShare`: `scene.geometry.taken.vertexShare` of a world that stands.
 - An object, a part of a node at a place, takes 100 bytes, and 64 more a display and frame in flight; `scene.objectsTaken`, `materialsTaken`.
 
 ## 8. Without `ProstorApp`, and what may be replaced

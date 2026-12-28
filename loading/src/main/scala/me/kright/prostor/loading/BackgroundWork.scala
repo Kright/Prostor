@@ -2,6 +2,8 @@ package me.kright.prostor.loading
 
 /** Makes something beside the frames: run once, by any thread, and stopped by the one that has asked for it. */
 private[prostor] final class BackgroundWork[T](make: () => T) extends Runnable {
+  /** let go of as it begins or can begin no more: what it has captured may be large, and this lives as long as what was made */
+  private var toMake: (() => T) | Null = make
   private var runner: Thread | Null = null
   private var isStopped = false
   private var isMade = false
@@ -12,9 +14,9 @@ private[prostor] final class BackgroundWork[T](make: () => T) extends Runnable {
 
   def isEnded: Boolean = synchronized(runner == null && (isStopped || isMade))
 
-  override def run(): Unit = if (begin()) {
-    val result = try make() catch { case e: Throwable => e }
-    end(result)
+  override def run(): Unit = {
+    val make = begin()
+    if (make != null) end(try make() catch { case e: Throwable => e })
   }
 
   /** it ends so without a beginning */
@@ -24,7 +26,7 @@ private[prostor] final class BackgroundWork[T](make: () => T) extends Runnable {
   def stop(): Unit = synchronized {
     isStopped = true
     val thread = runner
-    if (thread != null) thread.interrupt()
+    if (thread != null) thread.interrupt() else toMake = null
   }
 
   /** Returns when no thread is at it. An interrupt meanwhile is kept for later. */
@@ -36,12 +38,16 @@ private[prostor] final class BackgroundWork[T](make: () => T) extends Runnable {
     if (wasInterrupted) Thread.currentThread.interrupt()
   }
 
-  private def begin(): Boolean = synchronized {
-    if (!isStopped) runner = Thread.currentThread
-    !isStopped
+  /** null if there is nothing to be made any more */
+  private def begin(): (() => T) | Null = synchronized {
+    val make = toMake
+    toMake = null
+    if (make != null) runner = Thread.currentThread
+    make
   }
 
   private def end(result: T | Throwable): Unit = synchronized {
+    toMake = null
     made = result
     isMade = true
     runner = null

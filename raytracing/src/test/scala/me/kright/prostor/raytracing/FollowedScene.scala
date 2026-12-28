@@ -8,7 +8,10 @@ import me.kright.prostor.model.Mesh
 import me.kright.prostor.scene.*
 import me.kright.prostor.glsl.ShadercCompiler
 import me.kright.prostor.vulkan.*
-import me.kright.prostor.vulkan.struct.GpuUntypedAddress
+import me.kright.prostor.scene.cull.ChosenVersion
+import me.kright.prostor.vulkan.struct.{GpuArray, GpuUntypedAddress}
+
+import java.lang.foreign.ValueLayout
 
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
@@ -39,6 +42,27 @@ final class FollowedScene(scope: CloseableScope, glsl: ShadercCompiler, program:
       ofFrame = trace(list, seen, rays.follow(list, seen), along)
     }
     ofFrame.nn.await()
+  }
+
+  /** In a frame of its own what is drawn of each object, with whole samples of eight, and what stands of it in the top structure; `stands` is null while there is none. */
+  def standing(viewpoint: Viewpoint): (drawn: Seq[ChosenVersion], stands: Map[Int, Seq[(version: Int, mask: Int)]] | Null) = {
+    var (isThere, count) = (false, 0)
+    var ofChosen: VulkanReadback | Null = null
+    var ofInstances: VulkanReadback | Null = null
+    device.queue.run("test/standing") { list =>
+      val seen = scene.select(list, viewpoint)
+      count = seen.objectCount
+      isThere = rays.follow(list, seen).bits != 0
+      ofChosen = scope(new VulkanReadback("test/chosen", count * 4L))
+      list.read(seen.chosen.buffer.slice(0, count), ofChosen.nn)
+      val instances = rays.structures.nn.instances.buffer
+      ofInstances = scope(new VulkanReadback("test/instances", instances.all.bytes))
+      list.read(instances.all, ofInstances.nn)
+    }
+    val (chosen, instances) = (GpuArray[ChosenVersion](ofChosen.nn.await()), ofInstances.nn.await())
+    val words = instances.toArray(ValueLayout.JAVA_INT).nn.grouped(16).takeWhile(words => words(14) != 0 || words(15) != 0).toSeq
+    (drawn = Seq.tabulate(count)(chosen(_)),
+      stands = if (!isThere) null else words.groupMap(_(12) & 0xffffff)(words => (version = RayThing.version.of(words(13)), mask = words(12) >>> 24)))
   }
 
   def trace(list: VulkanCommandList, seen: SceneSelection, through: GpuUntypedAddress, along: Seq[Pga3dVector]): FollowedReadback = {

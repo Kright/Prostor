@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Packs the demos for who has no Java, sbt or Scala. Both systems are packed on Linux:
+#   tools/demos [linux] [windows]       # both, if none is named
+# Leaves in target/demos prostor-demos-<version>-linux-x64.tar.xz, …-windows-x64.zip, SHA256SUMS and notes.md, the text of the release. It takes JDK 25, sbt, curl, unzip, zip and xz.
+# In an archive: a start file for each demo, the jars with the natives of that system alone, a Java of the few modules they call, README.txt from tools/demos.txt, the licences.
+# Not by jpackage: it makes an .exe on Windows alone, and signs none.
+set -euo pipefail
+# a wrong sum in a $(…) stops it too
+shopt -s inherit_errexit
+
+# modules of build.sbt; the program of each has its name, and so has the package
+demos=(islands drift landscape)
+
+# Eclipse Temurin, whose files of modules jlink puts together for the other system as well. A newer one: https://adoptium.net/temurin/releases, "JMODs"; the sums stand there
+java=25.0.5.1+2
+declare -A java_sums=(
+  [linux.tar.gz]=dc3ddb2debedd571473622a77e847dc6627959e7031f0a8ff17ad88b8f4f7f20
+  [windows.zip]=27262773630249d4173336a35dd8c10636f18a167a648b1dede6380c07d0f39e
+)
+java_release=https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${java/+/%2B}
+# what `jdeps --print-module-deps` says of the jars
+java_modules=java.base,java.desktop,java.management,jdk.unsupported
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$root/target/demos
+version=$(sed -n 's/^ThisBuild \/ version := "\(.*\)"$/\1/p' "$root/build.sbt")
+systems=("$@")
+[[ $# -gt 0 ]] || systems=(linux windows)
+for system in "${systems[@]}"; do
+  [[ $system == linux || $system == windows ]] || { echo "usage: tools/demos [linux] [windows]" >&2; exit 2; }
+done
+
+modules_of_java() { # <system>; prints their folder
+  local system=$1 ending=tar.gz
+  [[ $system == linux ]] || ending=zip
+  local folder=$work/java/$java-$system file=$work/java/$java-$system.$ending
+  if [[ ! -d $folder ]]; then
+    rm -rf "$folder.new"
+    mkdir -p "$folder.new"
+    curl -fsSL --retry 3 -o "$file" "$java_release/OpenJDK25U-jmods_x64_${system}_hotspot_${java/+/_}.$ending"
+    sha256sum --check --quiet <<<"${java_sums[$system.$ending]}  $file" >&2
+    if [[ $ending == zip ]]; then unzip -q "$file" -d "$folder.new"; else tar xf "$file" -C "$folder.new"; fi
+    rm "$file"
+    mv "$folder.new" "$folder"
+  fi
+  echo "$folder"/*
+}
+
+with_versions() { sed "s|@version@|$version|g; s|@java@|$java|g; s|@java-source@|$java_release/OpenJDK25U-jdk-sources_${java/+/_}.tar.gz|g" "$1"; }
+
+start_of() { # <system> <demo>; what a double click or a line in a terminal starts
+  local program="@java-options.txt -cp \"lib/*\" me.kright.prostor.examples.$2.$2"
+  if [[ $1 == linux ]]; then
+    cat <<EOF
+#!/bin/sh
+cd "\$(dirname "\$(readlink -f "\$0")")" && exec runtime/bin/java $program "\$@"
+EOF
+  else
+    sed 's/$/\r/' <<EOF
+@echo off
+cd /d "%~dp0"
+if not exist runtime\\bin\\java.exe (
+  echo Unpack the whole archive first, then start this file in the folder it makes.
+  pause
+  exit /b 1
+)
+runtime\\bin\\java $program %*
+if %errorlevel% neq 0 (
+  echo.
+  echo The demo has stopped, and the words above say why. What it needs is in README.txt.
+  pause
+  exit /b 1
+)
+EOF
+  fi
+}
+
+cd "$root"
+mkdir -p "$work"
+rm -rf "$work"/{stage,prostor-demos-*,SHA256SUMS,notes.md}
+
+asked=()
+for demo in "${demos[@]}"; do asked+=("export $demo/Runtime/fullClasspathAsJars"); done
+printed=$(sbt --batch -error "${asked[@]}" </dev/null) || { echo "$printed" >&2; exit 1; }
+# a line for each demo, among warnings of sbt
+readarray -t jars < <(grep '^/' <<<"$printed" | tr : '\n' | sort -u)
+
+for system in "${systems[@]}"; do
+  name=prostor-demos-$version-$system-x64
+  stage=$work/stage/$name
+  mkdir -p "$stage/lib" "$stage/examples/drift"
+
+  java_folder=$(modules_of_java "$system")
+  # not compressed here, for the archive does it better: 74 MB with xz and not 87, 79 with zip and not 86
+  jlink --module-path "$java_folder" --add-modules "$java_modules" --strip-java-debug-attributes --no-header-files --no-man-pages --compress zip-0 --output "$stage/runtime"
+
+  # as they are: unpacked and stored they would make 51 MB of the 74, but on Linux alone, and would not be the jars of Maven Central
+  for jar in "${jars[@]}"; do
+    [[ $jar == *natives-* && $jar != *natives-$system* ]] && continue
+    [[ ! -e $stage/lib/${jar##*/} ]] || { echo "two jars of one name: $jar" >&2; exit 1; }
+    cp "$jar" "$stage/lib/"
+  done
+
+  # where `drift` looks for it
+  cp examples/drift/roadster.glb "$stage/examples/drift/"
+  cp tools/program.jvm "$stage/java-options.txt"
+  cp LICENSE NOTICES.txt "$stage/"
+  with_versions tools/demos.txt >"$stage/README.txt"
+  ending=sh
+  [[ $system == linux ]] || ending=bat
+  for demo in "${demos[@]}"; do
+    start_of "$system" "$demo" >"$stage/$demo.$ending"
+    chmod +x "$stage/$demo.$ending"
+  done
+
+  cd "$work/stage"
+  # with nobody's name in it
+  if [[ $system == linux ]]; then tar cJf "$work/$name.tar.xz" --sort=name --owner=0 --group=0 --numeric-owner "$name"
+  else zip -qrX9 "$work/$name.zip" "$name"; fi
+  cd "$root"
+done
+
+# the first listing of README.md with the engine in it
+listing=$(awk '/^```scala/ { text = ""; isIn = 1; next } /^```/ { if (isIn && index(text, "libraryDependencies")) { printf "%s", text; exit } isIn = 0 } isIn { text = text $0 "\n" }' README.md)
+notes=$(with_versions tools/release-notes.md)
+echo "${notes/@build.sbt@/"$listing"}" >"$work/notes.md"
+
+cd "$work"
+sha256sum prostor-demos-* >SHA256SUMS
+ls -l --block-size=MB prostor-demos-* | awk '{ print $5, $NF }'

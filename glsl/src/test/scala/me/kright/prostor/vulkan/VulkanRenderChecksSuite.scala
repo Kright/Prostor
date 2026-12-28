@@ -71,7 +71,7 @@ class VulkanRenderChecksSuite extends VulkanDrawSuite {
 
   cardTest("what the device lacks, by its name: Min and Max of a depth, the clamp of a depth, a blend; more layers or colours than it has") { card =>
     withScope { scope =>
-      val lacking = VulkanNeeds(without = Set(VulkanFeature.DepthResolveMinMax, VulkanFeature.DepthClamp))
+      val lacking = VulkanNeeds(without = Set(VulkanFeature.DepthResolveMinMax, VulkanFeature.DepthClamp, VulkanFeature.DualSourceBlend))
       given device: VulkanDevice = scope(new VulkanDevice(card.instance, lacking, card))
       val depth = target(scope, "test/depth", VulkanFormat.D32Float, samples = 4)
       val one = target(scope, "test/one", VulkanFormat.D32Float)
@@ -84,6 +84,8 @@ class VulkanRenderChecksSuite extends VulkanDrawSuite {
       val program = scope(cornersProgram[CornersPush]())
       assert(lacks(program.pipeline(VulkanPipelineState(depthClamp = true), VulkanTargetFormats(ArraySeq(VulkanFormat.Rgba8)))) ==
         s"test/corners: $card has no `depthClamp`, ask device.has(VulkanFeature.DepthClamp) first")
+      assert(lacks(program.pipeline(VulkanPipelineState(blend = VulkanBlend.PremultipliedByChannel), VulkanTargetFormats(ArraySeq(VulkanFormat.Rgba8)))) ==
+        s"test/corners: $card has no `dualSrcBlend`, ask device.has(VulkanFeature.DualSourceBlend) first")
       assert(lacks(program.pipeline(VulkanPipelineState(blend = VulkanBlend.Add), VulkanTargetFormats(ArraySeq(VulkanFormat.Bc7)))) ==
         s"test/corners: $card does not draw into images of Bc7")
 
@@ -152,6 +154,26 @@ class VulkanRenderChecksSuite extends VulkanDrawSuite {
             "it needs `layout(location = 0) out vec4`")
       }
       program.pipeline(opaque.copy(blend = VulkanBlend.Add), formats)
+    }
+  }
+
+  deviceTest("a blend by channel has a second output of the shader and one colour, and no other blend has such an output") {
+    if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+    withScope { scope =>
+      val two = "layout(location = 0, index = 0) out vec4 result; layout(location = 0, index = 1) out vec4 taken;"
+      def why(header: String, body: String, blend: VulkanBlend, colors: VulkanFormat*): String = {
+        val program = scope(cornersProgram[CornersPush](color = body, header = header))
+        intercept[IllegalArgumentException](program.pipeline(opaque.copy(blend = blend), VulkanTargetFormats(colors.to(ArraySeq)))).getMessage.nn.stripPrefix("test/corners: corners.frag: ")
+      }
+      import VulkanBlend.{Premultiplied, PremultipliedByChannel}
+      import VulkanFormat.Rgba8
+
+      assert(why("layout(location = 0) out vec4 result;", "result = color;", PremultipliedByChannel, Rgba8) ==
+        "the colour 0 of the pass is blended by channel, and the shader writes nothing there: it needs `layout(location = 0, index = 1) out vec4`")
+      assert(why(two, "result = color; taken = color;", Premultiplied, Rgba8) ==
+        "writes an output of `index = 1`, which is for VulkanBlend.PremultipliedByChannel, and the pipeline has Premultiplied")
+      assert(why(two, "result = color; taken = color;", PremultipliedByChannel, Rgba8, Rgba8) ==
+        "PremultipliedByChannel takes two outputs of the shader for one colour, and the pass has 2")
     }
   }
 

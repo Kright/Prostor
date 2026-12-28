@@ -54,7 +54,7 @@ class RayReadmeSuite extends SceneSuite, VulkanRays {
       val program = scope(computeProgram("#extension GL_EXT_ray_query : require\n" + pushing[WhiskersPush](
         """float angle = float(i) * 6.2831853 / 64.0;
           |  rayQueryEXT query;
-          |  rayQueryInitializeEXT(query, accelerationStructureEXT(push.through), gl_RayFlagsOpaqueEXT, 0xff, push.eye, 0.0, vec3(cos(angle), 0.0, sin(angle)), 100.0);
+          |  rayQueryInitializeEXT(query, accelerationStructureEXT(push.through), gl_RayFlagsOpaqueEXT, 1u, push.eye, 0.0, vec3(cos(angle), 0.0, sin(angle)), 100.0);
           |  while (rayQueryProceedEXT(query)) {}
           |  bool isMet = rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
           |  push.met.at[i] = isMet ? rayQueryGetIntersectionTEXT(query, true) : -1.0;""".stripMargin)))

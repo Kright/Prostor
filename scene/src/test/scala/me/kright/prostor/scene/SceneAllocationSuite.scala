@@ -11,7 +11,7 @@ import scala.util.Random
 
 class SceneAllocationSuite extends SceneSuite, VulkanAllocationTests {
   for (count <- ArraySeq(10, 20_000); skips <- ArraySeq(false, true)) {
-    deviceTest(s"a frame of $count objects on three displays with twenty panes of glass, in which a car, a colour and a lamp change, allocates a few kilobytes for a display${if (skips) ", without what is covered too" else ""}") {
+    deviceTest(s"a frame of $count objects on three displays with twenty panes of glass and twenty of a colour behind them, in which a car, a colour and a lamp change, allocates a few kilobytes for a display${if (skips) ", without what is covered too" else ""}") {
       withScene(daylight, new OneVersion(0), TestTypes.tinted) { scene =>
         scene.skipsCovered = skips
         val random = new Random(1)
@@ -22,7 +22,8 @@ class SceneAllocationSuite extends SceneSuite, VulkanAllocationTests {
         val behind = ArraySeq.fill(count)(TestScenes.at(random.between(-200.0, 200.0), 0, random.between(-500.0, -100.0)))
         scene.add(model, FlatArray.from(behind))
         val panes = scene.load(Model(TestShapes.wall(1), Material("pane", transmission = 1)))
-        scene.add(panes, FlatArray.from(ArraySeq.fill(20)(TestScenes.at(random.between(-3.0, 3.0), 0, random.between(4.0, 9.0)))))
+        val tinted = scene.load(Model(TestShapes.wall(1), Material("tinted", transmission = 1, baseColor = LinearColor(0.9, 0.5, 0.1))))
+        for ((glass, nearest) <- ArraySeq(panes -> 4.0, tinted -> 12.0)) scene.add(glass, FlatArray.from(ArraySeq.fill(20)(TestScenes.at(random.between(-3.0, 3.0), 0, random.between(nearest, nearest + 5)))))
         val poses = ArraySeq.tabulate(100)(i => TestCameras.pose(random, 5))
         val paints = model.materials.filter(_.value.name == "painted")
         val colors = ArraySeq(painted, painted.copy(roughness = 0.3))

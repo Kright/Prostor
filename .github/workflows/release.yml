@@ -1,0 +1,115 @@
+# The demos of tools/demos, for who has no Java, sbt or Scala.
+#   a tag is pushed, v0.1.0 for the version 0.1.0   a draft of a release with them, seen by nobody else until a person presses "Publish release" on it
+#   by hand, "Run workflow"                         the same files at the end of the page of the run, for a trial, and no release
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+# with pipefail
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  demos:
+    if: github.repository == 'Kright/Prostor'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      # no caches, as in publish.yml; all of the history, to ask whether the tag is on `master`
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Does the tag fit
+        if: github.event_name == 'push'
+        run: |
+          version=$(sed -n 's/^ThisBuild \/ version := "\(.*\)"$/\1/p' build.sbt)
+          refuse() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF_NAME == "v$version" ]] || refuse "the tag is '$GITHUB_REF_NAME', and the version in build.sbt '$version'"
+          [[ $version != *-SNAPSHOT ]] || refuse "'$version' is no release: build.sbt"
+          git merge-base --is-ancestor HEAD origin/master || refuse "the commit of '$GITHUB_REF_NAME' is not on master"
+          grep -qxF "## What is new in $version" tools/release-notes.md || refuse "tools/release-notes.md does not tell what is new in $version"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+
+      - name: Pack
+        run: |
+          tools/demos linux windows | tee "$RUNNER_TEMP/sizes.txt"
+          { echo '```'; cat "$RUNNER_TEMP/sizes.txt" target/demos/SHA256SUMS; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demos
+          path: |
+            target/demos/prostor-demos-*
+            target/demos/SHA256SUMS
+            target/demos/notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # Without a card a demo cannot draw. That it comes as far as saying so means that its Java starts, finds the jars and calls native libraries.
+  starts:
+    needs: demos
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            unpack: tar xf prostor-demos-*-linux-x64.tar.xz
+            demo: ./islands.sh
+          - runner: windows-2025
+            unpack: unzip -q prostor-demos-*-windows-x64.zip
+            demo: ./islands.bat
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demos
+      - name: Start
+        env:
+          VK_DRIVER_FILES: /none
+        run: |
+          sha256sum --check SHA256SUMS
+          ${{ matrix.unpack }}
+          cd prostor-demos-*-x64
+          ${{ matrix.demo }} --headless 1 </dev/null 2>&1 | tee ../said.txt || true
+          grep -q '^Exception in thread "main" me\.kright\.prostor\.vulkan\.VulkanException: ' ../said.txt
+
+  draft:
+    needs: [demos, starts]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # the only job that may write, and nothing of the repository runs in it
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demos
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::there is a release of '$GITHUB_REF_NAME', or a draft of one: delete the draft first"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Prostor ${GITHUB_REF_NAME#v}" --notes-file notes.md prostor-demos-* SHA256SUMS
+          echo "**A draft, seen by nobody else.** Look at it and press Publish release: https://github.com/$GITHUB_REPOSITORY/releases" >>"$GITHUB_STEP_SUMMARY"

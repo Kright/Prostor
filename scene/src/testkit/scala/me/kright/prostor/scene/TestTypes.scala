@@ -31,6 +31,16 @@ object TestTypes {
     Tint(slot.numbers("red").toFloat, slot.numbers("green").toFloat, slot.numbers("blue").toFloat, maps("map"))
   }
 
+  val stainedSlot: MaterialSlot = MaterialSlot("stained", Map.empty, Map.empty)
+
+  /** of a colour that only its text knows */
+  val stained: MaterialType[Wave] = MaterialType("stained",
+    """Surface surface(SurfacePoint at, MaterialRow row, Wave own) {
+      |  Surface s = standardSurface(at, row);
+      |  s.color = vec3(0.25, 0.5, 1.0);
+      |  return s;
+      |}""".stripMargin)((_, _) => Wave(0))
+
   /** emits the colours of its vertices, whose depth a wave changes */
   val waving: MaterialType[Wave] = MaterialType("waving",
     """Surface surface(SurfacePoint at, MaterialRow row, Wave own) {

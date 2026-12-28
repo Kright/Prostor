@@ -11,7 +11,8 @@ A developer may keep notes of their own in a folder `private` and in `AGENTS.loc
 ## Documents
 - The document comes first, the code follows it. A change of design changes the document in the same commit.
 - The essence only: what a reader cannot get from signatures. No history, no plans of plans, no repeating, no lists of what is not used.
-- A module has two files; read both before a change. **`README.md` is for who uses it**, 14 KB at most: examples compiled by a test, calls with defaults, units, the price and how to lower it, traps, what may be replaced.
+- A module has two files; read both before a change. **`README.md` is for who uses it**, as short as it can be, with no fixed limit: examples compiled by a test, calls with defaults, units, the price and how to lower it, traps, what may be replaced.
+  A large subject that stands alone may have a page beside it, as `nature/ROADS.md`, of the same kind.
   Listings that begin with "```scala signatures" are checked against the code by `ReadmeNamesSuite`. **`DESIGN.md` is for who changes it**: how it is made and why, what was measured.
 - What was tried and rejected stays, in one line with its number.
 - **What grows old by itself stays out of a `README.md`**: on which computers it was run and when, by whom, versions of drivers. Say what it works on, and where trouble may be.

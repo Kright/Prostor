@@ -99,15 +99,24 @@ private[engine] final class StandingModel(private var value: LayoutModel, privat
     ofFile = model.materials.map(material => (material = material, value = material.value))
     paint()
     findLamps()
-    things.forEach(dress)
+    // what stands goes with the model it is of, and what comes for it is seen at once
+    things.forEach(thing => dress(thing, waits = before == null))
     if (before != null) before.close()
   }
 
-  private def dress(thing: StandingThing): Unit = {
+  private def dress(thing: StandingThing): Unit = dress(thing, waits = true)
+
+  /** @param waits for what rays need of the model, where they run */
+  private def dress(thing: StandingThing, waits: Boolean): Unit = {
+    def put(body: SceneNode | Null, isWhole: Boolean): Unit = {
+      thing.dress(body, isWhole)
+      light(thing)
+    }
+
     val model = loaded
-    if (model == null) thing.dress(loader.standIn(thing.node), isWhole = false)
-    else thing.dress(scene.add(model, Placement.id, thing.node), isWhole = true)
-    light(thing)
+    if (model == null) put(loader.standIn(thing.node), isWhole = false)
+    else if (waits) loader.bring(model, thing.node)(body => if (things.contains(thing)) put(body, isWhole = true) else scene.remove(body))
+    else put(scene.add(model, Placement.id, thing.node), isWhole = true)
   }
 
   private def light(thing: StandingThing): Unit = thing.light { node =>

@@ -20,10 +20,11 @@ final case class LampVolume(place: Pga3dPoint, reach: Double, axis: Pga3dVector,
       (cosine == -1 || axis.x == other.axis.x && axis.y == other.axis.y && axis.z == other.axis.z && window.isSame(other.window))
   }
 
-  /** does it shine into a ball */
+  /** may it shine into a ball, or is it nearer to it than [[LampVolume.beside]] */
   inline def isReaching(x: Double, y: Double, z: Double, radius: Double): Boolean = {
     val (dx, dy, dz) = (x - place.x, y - place.y, z - place.z)
-    dx * dx + dy * dy + dz * dz < (reach + radius) * (reach + radius) && isConeMeeting(dx, dy, dz, radius)
+    dx * dx + dy * dy + dz * dz < (reach + radius) * (reach + radius) &&
+      (isConeMeeting(dx, dy, dz, radius) || dx * dx + dy * dy + dz * dz < (radius + LampVolume.beside) * (radius + LampVolume.beside))
   }
 
   /** does it shine into all of a cube whose middle is at (x, y, z) from the lamp; it may say no to one near its side
@@ -47,11 +48,12 @@ final case class LampVolume(place: Pga3dPoint, reach: Double, axis: Pga3dVector,
     if (fromSide <= 0 || along * cosine + across * sine > 0) fromSide <= radius else square <= radius * radius
   }
 
-  /** does the cone, however long, meet a cube of the world whose middle is at (x, y, z) from the lamp; it may say yes to one that is near
+  /** does the cone, however long, meet a cube of the world whose middle is at (x, y, z) from the lamp; it may say yes to one that is near, and does within
+   * [[LampVolume.beside]] of the lamp
    *
    * @param half of its side */
   inline def isConeMeetingCube(x: Double, y: Double, z: Double, half: Double): Boolean = {
-    isConeMeeting(x, y, z, radius = half * Math.sqrt(3)) && (cosine <= 0 || {
+    Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) < half + LampVolume.beside || isConeMeeting(x, y, z, radius = half * Math.sqrt(3)) && (cosine <= 0 || {
       val along = x * axis.x + y * axis.y + z * axis.z
       val across = Math.sqrt(Math.max(x * x + y * y + z * z - along * along, 0))
       // the plane that touches the cone on the side of the cube; its normal, times `across`
@@ -66,6 +68,9 @@ final case class LampVolume(place: Pga3dPoint, reach: Double, axis: Pga3dVector,
 
 object LampVolume {
   val none: LampVolume = LampVolume(Pga3dPoint(0, 0, 0), reach = 0, axis = Pga3dVector(0, 0, 1), cosine = -1)
+
+  /** m: so near to a lamp, behind it too, its light is asked for. A cube of air is lit in part when its middle, by which its cell is found, is behind the lamp */
+  inline val beside = 1.5
 
   /** a [[LampRow]] has its turn in 16 bits */
   inline val turnError = 2e-4

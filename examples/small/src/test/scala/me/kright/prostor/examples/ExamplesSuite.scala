@@ -8,8 +8,11 @@ import me.kright.prostor.sky.{EarthSky, SkyClock}
 import me.kright.prostor.vulkan.{VulkanSignal, VulkanValidation}
 import me.kright.prostor.view.{DisplayArea, Displays, SeenPixel}
 import me.kright.prostor.model.Placement
+import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
+import me.kright.prostor.sound.{SoundStream, SoundWorld}
 import org.lwjgl.glfw.GLFW.*
 
+import java.lang.foreign.Arena
 import java.nio.file.Path
 import scala.collection.immutable.ArraySeq
 import scala.util.Using
@@ -107,6 +110,74 @@ class ExamplesSuite extends ExampleTests {
     assert(first.forall(_.distance < 4))
     val second = painting(3, (frame, input) => if (frame == 2) input.keys.set(GLFW_KEY_N, isDown = true))
     assert(second.forall(_.distance < 4) && second.map(_.radiance) != first.map(_.radiance))
+  }
+
+  cardTest("bell: it goes round to the right, and a pause holds it") { card =>
+    val run = new HeadlessRun(60, dt = 0.05, script = (frame, input) => input.keys.set(GLFW_KEY_SPACE, isDown = frame == 41))
+    Using.resource(exampleApp(card, run)) { app =>
+      playBell(app, new SoundWorld)
+      // 40 frames of 0.05 s, 60°
+      val bell = app.scene.node("bell").places(0).pose.origin
+      assert(bell.x < -3 && Math.abs(bell.x / bell.z + Math.sqrt(3)) < 1e-6)
+    }
+  }
+
+  cardTest("siren: the car drives by to the right, and from its inside nothing of the road goes away") { card =>
+    val run = new HeadlessRun(100, dt = 0.05, script = (frame, input) => input.keys.set(GLFW_KEY_C, isDown = frame == 98))
+    Using.resource(exampleApp(card, run)) { app =>
+      playSiren(app, new SoundWorld, SoundStream.open(MadeSounds.writeMusic()))
+      val car = app.scene.node("car").places(0).pose.origin
+      assert(Math.abs(car.x - (120 - 25 * 5)) < 1e-6)
+    }
+  }
+
+  cardTest("headphones: the plane goes round to the right, and H takes the head away and gives it back") { card =>
+    Using.resource(new AcousticWorld(AcousticQuality.Light, Ears.Headphones)) { acoustics =>
+      var ears = Vector.empty[Ears]
+      val run = new HeadlessRun(60, dt = 0.05, script = { (frame, input) =>
+        input.keys.set(GLFW_KEY_H, isDown = frame == 20 || frame == 40)
+        ears :+= acoustics.ears
+      })
+      Using.resource(exampleApp(card, run)) { app =>
+        playHeadphones(app, new SoundWorld, acoustics)
+        val plane = app.scene.node("plane").places(0).pose.origin
+        assert(plane.x < -3 && plane.y == 1.7)
+      }
+      assert(ears.distinct.size == 2 && ears(10) == Ears.Headphones && ears(30) == Ears.Speakers && ears.last == Ears.Headphones)
+    }
+  }
+
+  cardTest("walls: P goes on to the next place, W takes its walls away and gives them back, and the car goes behind the house") { card =>
+    val run = new HeadlessRun(300, dt = 0.05, script = { (frame, input) =>
+      input.keys.set(GLFW_KEY_P, isDown = frame == 3 || frame == 6 || frame == 9)
+      input.keys.set(GLFW_KEY_W, isDown = frame == 250)
+      input.keys.set(GLFW_KEY_L, isDown = frame == 20)
+    })
+    Using.resource(exampleApp(card, run)) { app =>
+      val acoustics = app.scope(new AcousticWorld(AcousticQuality.Light, Ears.Speakers))
+      playWalls(app, new SoundWorld, acoustics)
+      assert(acoustics.lines.size == 0 && app.scene.node("house").places.size == 1)
+    }
+  }
+
+  test("a recording of walls has the car behind the house, and a tail in the tunnel, only while the walls are there") {
+    given Arena = Arena.ofAuto().nn
+    val half = PlaceSounds.pass / 2
+    def levels(place: PlaceToHear): Vector[Double] = {
+      val heard = recordWalls(place, Ears.Speakers)
+      Vector.tabulate(4)(i => heard.levelDb(half + i * PlaceSounds.pass + 0.3, half + i * PlaceSounds.pass + 0.5))
+    }
+    val (field, tunnel, house) = (levels(PlaceToHear.field), levels(PlaceToHear.tunnel), levels(PlaceToHear.house))
+    info(Seq(field, tunnel, house).map(_.map(level => f"$level%.1f").mkString(" ")).mkString("; "))
+    assert(Math.abs(field(0) - field(2)) < 0.5)
+    assert(tunnel(0) > tunnel(1) + 3 && tunnel(2) > tunnel(3) + 3)
+    assert(house(0) < house(1) - 3 && house(2) < house(3) - 3)
+  }
+
+  test("the plane of headphones is where its words say, all round and above") {
+    val told = Iterator.range(0, 300).map(i => PlaneRound.words(PlaneRound.at(i * 0.1))).toVector.distinct
+    assert(told.take(8) == Vector("ahead", "ahead, to the right", "to the right", "behind, to the right", "behind", "behind, to the left", "to the left", "ahead, to the left"))
+    assert(told.drop(8) == Vector("ahead and above", "above you", "behind and above"))
   }
 
   cardTest("screens: lamps shine with the light they are made of, before a window of HDR") { card =>

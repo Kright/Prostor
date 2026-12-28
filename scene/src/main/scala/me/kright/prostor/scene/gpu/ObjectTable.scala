@@ -2,6 +2,7 @@ package me.kright.prostor.scene.gpu
 
 import me.kright.gametools.flatarray.FlatArray
 import me.kright.gametools.mathutil.FastRange
+import me.kright.gametools.pga3d.Pga3dPoint
 import me.kright.gametools.pga3d.geom.{Pga3dAABB, Pga3dSphere}
 import me.kright.gametools.util.CloseableScope
 import me.kright.prostor.view.GpuPlaces.*
@@ -20,7 +21,7 @@ import scala.collection.mutable
  *
  * @param leastRoom for [[room]]
  * @param hasMeshlets whether [[SceneBuckets.batchCount]] is counted, of versions of `leastMeshlets` */
-final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes(), leastRoom: Int = 0, hasMeshlets: Boolean = false,
+final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes(), private var leastRoom: Int = 0, hasMeshlets: Boolean = false,
                         leastMeshlets: Int = SceneSizes.leastMeshlets)(using VulkanDevice) extends NodeVisitor, AutoCloseable {
   private val scope = new CloseableScope
   /** of the objects below `slots.end` those in holes have an empty chain */
@@ -65,6 +66,14 @@ final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes
 
   /** so many slots is made room for by all that has something for each: at least as many as the table has */
   def room: Int = Math.max(slots.end, leastRoom)
+
+  /** for so many objects beside those that are */
+  def reserve(more: Int): Unit = {
+    val count = Math.addExact(slots.end, more)
+    leastRoom = Math.max(leastRoom, count)
+    lengthen(count)
+    changes.foreach(kind => if (kind.records ne lods) kind.reserve(count))
+  }
 
   def sphere(slot: Int): Pga3dSphere = spheres(slot)
 
@@ -241,6 +250,16 @@ final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes
   def update(frame: Int = 0): Unit = {
     takeMoves()
     if (casters.isTracked) casters.tell(frame)
+  }
+
+  /** After [[update]] of the same frame: things of `meshes` within `metres` of `eye` are drawn in another version than before. */
+  private[scene] def changeVersions(meshes: java.util.Set[PooledMesh], eye: Pga3dPoint, metres: Double): Unit = if (casters.isTracked) eachPart { part =>
+    if (meshes.contains(part.mesh)) {
+      for (i <- FastRange(part.node.objectCount)) {
+        val ball = spheres(part.firstSlot + i)
+        if (ball.center.distanceTo(eye) - ball.r <= metres) casters.changeVersion(part.firstSlot + i)
+      }
+    }
   }
 
   /** what [[update]] does before the tracks of casters are told */
@@ -464,7 +483,7 @@ final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes
     var node: SceneNode | Null = part.node
     while (node != null) {
       if (!node.isShown) return ObjectBounds.none.chain
-      kinds &= node.seenIn
+      kinds &= (if (node.waitsSince < 0) node.seenIn else 0)
       if (version < 0) version = node.fixedVersion
       node = node.parent
     }
@@ -475,22 +494,25 @@ final class ObjectTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSizes
   private def takeSlots(count: Int): Int = {
     val first = slots.take(count)
     try {
-      val end = first + count
-      bounds.reserve(end)
-      places.reserve(end)
-      extras.reserve(end)
-      if (end > parts.length) {
-        val longer = Math.max(end, parts.length * 2)
-        parts = java.util.Arrays.copyOf(parts, longer).nn
-        val more = FlatArray[Pga3dSphere](longer)
-        System.arraycopy(spheres.array, 0, more.array, 0, spheres.array.length)
-        spheres = more
-      }
+      lengthen(first + count)
       first
     } catch {
       case e: Throwable =>
         slots.give(first, count)
         throw e
+    }
+  }
+
+  private def lengthen(count: Int): Unit = {
+    bounds.reserve(count)
+    places.reserve(count)
+    extras.reserve(count)
+    if (count > parts.length) {
+      val longer = Math.max(count, parts.length * 2)
+      parts = java.util.Arrays.copyOf(parts, longer).nn
+      val more = FlatArray[Pga3dSphere](longer)
+      System.arraycopy(spheres.array, 0, more.array, 0, spheres.array.length)
+      spheres = more
     }
   }
 

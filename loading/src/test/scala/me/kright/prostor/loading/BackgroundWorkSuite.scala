@@ -3,7 +3,9 @@ package me.kright.prostor.loading
 import me.kright.prostor.vulkan.VulkanTestThread
 import org.scalatest.funsuite.AnyFunSuite
 
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
+import scala.collection.immutable.ArraySeq
 
 class BackgroundWorkSuite extends AnyFunSuite {
   test("one that is stopped is interrupted, and its thread is given back without the interrupt") {
@@ -55,5 +57,33 @@ class BackgroundWorkSuite extends AnyFunSuite {
     waiter.join()
     worker.join()
     assert(isInterruptedAfter)
+  }
+
+  test("what it is made from is let go of once it has run, failed, is refused or is stopped before its beginning") {
+    val ends = ArraySeq[(String, BackgroundWork[Int] => Unit)](
+      "run" -> (_.run()),
+      "refused" -> (_.refuse(new IllegalStateException("full"))),
+      "stopped" -> (_.stop()))
+    for ((how, end) <- ends; isBroken <- ArraySeq(false, true)) {
+      val (work, source) = workOfLargeSource(isBroken)
+      System.gc()
+      assert(!source.refersTo(null), s"$how: it is needed before the end")
+      end(work)
+      assert(work.isEnded)
+      var tries = 0
+      while (!source.refersTo(null) && tries < 50) {
+        System.gc()
+        Thread.sleep(10)
+        tries += 1
+      }
+      assert(source.refersTo(null), s"$how, broken: $isBroken")
+      java.lang.ref.Reference.reachabilityFence(work)
+    }
+  }
+
+  private def workOfLargeSource(isBroken: Boolean): (BackgroundWork[Int], WeakReference[Array[Byte]]) = {
+    val source = new Array[Byte](1 << 20)
+    val work = new BackgroundWork[Int](() => if (isBroken) throw new IllegalStateException(s"${source.length}") else source.length)
+    (work, new WeakReference(source))
   }
 }

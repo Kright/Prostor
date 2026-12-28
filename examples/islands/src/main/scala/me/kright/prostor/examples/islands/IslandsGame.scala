@@ -1,17 +1,20 @@
 package me.kright.prostor.examples.islands
 
 import me.kright.gametools.mathutil.MathUtil
-import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dVector}
+import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.*
 import me.kright.prostor.engine.panel.LoadingPanel
+import me.kright.prostor.examples.sounds.{DemoSound, Gamepad, KeyList, WavRun}
 import me.kright.prostor.view.{LineColor, Viewpoint}
 import me.kright.prostor.light.LightGlsl
 import me.kright.prostor.model.Placement
+import me.kright.prostor.nature.Water
 import me.kright.prostor.raytracing.RaySettings
 import me.kright.prostor.scene.MaterialType
 import me.kright.prostor.sky.{Clouds, EarthSky, HighClouds, Planet, SkyClock}
 import me.kright.prostor.natives.UserFolders
 import me.kright.prostor.smoke.Smoke
+import me.kright.prostor.sound.SoundWorld
 import me.kright.prostor.stars.{BrightStars, MoonFace}
 import me.kright.prostor.text.TextAlign
 import org.lwjgl.glfw.GLFW.*
@@ -21,8 +24,16 @@ import scala.util.Using
 
 /** What the engine can do, seen from a plane over an archipelago, as the night comes: it flies after the mouse or by the keys, which the list on the screen tells, and Tab opens a menu
  * of all there is. A race through ten rings is there for who likes it; it flies by itself through them with `demo`:
- * `demo --headless 3600 --png target/islands --every 600` shows a minute of it. */
+ * `demo --headless 3600 --png target/islands --every 600` shows a minute of it. `village` begins over a village at night, the time stands and the camera is free, by the keys or a gamepad;
+ * `runway` on a strip, ready to take off, `landing` in the air before it: with `demo` it does by itself what is to be done there. `--wav flight.wav` writes what is heard of some flights into a file: [[ScriptedFlight]], [[WavRun]]. */
 @main def islands(options: String*): Unit = {
+  val wav = WavRun.of(options)
+  if (wav != null) {
+    require(wav.words.isEmpty, s"beside --wav <file> there is headphones, not ${wav.words.mkString(" ")}")
+    wav.write(new ScriptedFlight(new Archipelago).record(_))
+    return
+  }
+
   val (run, own) = HeadlessRun.split(options)
   var file: SettingsFile | Null = null
   val sky = IslandsGame.sky()
@@ -34,22 +45,35 @@ import scala.util.Using
       if (run == null) file = new SettingsFile(new UserFolders("prostor").config.resolve("islands.txt"), usual)
       limits.nearest(if (file == null) usual else file.nn.saved)
     })) { app =>
-    val ground = app.work("the islands")(_ => new Archipelago)
+    val ground = app.work("the islands") { _ =>
+      if (run == null) Knocks.prepare()
+      new Archipelago
+    }
     val loading = new LoadingPanel(app)
     while (ground.result == null && app.nextFrame()) {
       loading.draw(isAlone = true)
       app.draw(app.look(Pga3dMotor.id))
     }
     val made = ground.result
-    if (made != null) new IslandsGame(app, sky, smoke, made, isDemo = own.contains("demo"), file).play()
+    if (made != null) {
+      val sound = if (run == null) DemoSound.open(app, "islands-sound.txt", new SoundWorld) else null
+      val game = new IslandsGame(app, sky, smoke, made, isDemo = own.contains("demo"), file, sound)
+      if (own.contains("village")) game.standOverVillage()
+      else if (own.contains("runway")) game.go(Sight.TakeOff)
+      else if (own.contains("landing")) game.go(Sight.Final)
+      game.play()
+    }
   }
 }
 
-/** @param file where the numbers of the desk are kept for the next flight; null for nowhere */
-final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground: Archipelago, isDemo: Boolean, file: SettingsFile | Null = null) {
+/** @param file  where the numbers of the desk are kept for the next flight; null for nowhere
+ * @param sound null for a silent flight */
+final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground: Archipelago, isDemo: Boolean, file: SettingsFile | Null = null,
+                        val sound: DemoSound | Null = null) {
   val race = new Race(ground)
   val hands = new Hands
-  val camera = new PlaneCamera(app, ground)
+  private val pad = new Gamepad
+  val camera = new PlaneCamera(app, ground, pad)
   val time = new WorldTime
   private val world = new IslandsWorld(app, sky, ground, race)
   val trail = new PlaneTrail(smoke, ground, isWeak = !app.device.physical.discrete)
@@ -60,16 +84,18 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
   /** where the menu has gone to last; null for the race as it began */
   var sight: Sight | Null = null
   val comparisons = new Comparisons(app, this, sky)
-  private val menu = new DemoMenu(app, this, sky)
+  private val menu = new DemoMenu(app, this, sky, pad)
+  private val heard = if (sound == null) null else new PlaneSound(sound.world, ground)
   val eye = new AppEye(app)
   private val pace = new AppPace(app)
   val congratulation = new Congratulation(app, race)
   private val loading = new LoadingPanel(app)
   private val physics = new FixedStep(1.0 / 120, longest = 1)
+  /** flies a demo that has begun on the airfield; null for the race */
+  private var fieldPilot: FieldPilot | Null = null
   private val body = new SteppedPose(race.flight.pose)
   private val desk = if (file == null) null else new KeptDesk(app, file)
   camera.look = race.firstLook
-  if (app.inspecting != null) app.inspecting.panelsKey = GLFW_KEY_F3
   keys.isShown = !isDemo
 
   def play(shown: () => Unit = () => ()): Unit = while (app.nextFrame()) {
@@ -78,7 +104,7 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
     // the time of the world begins when it is there
     time.advance(if (app.loading.isGoingOn) 0 else app.dt)
     physics.advance(time.dt) {
-      race.step(if (isDemo) Pilot.stick(race.flight, race.wayAhead, throttle = 0.9) else hands.stick(race.flight), physics.step)
+      race.step(if (isDemo) stickOfDemo() else hands.stick(race.flight), physics.step)
       body.step(race.flight.pose)
     }
     loading.draw(isAlone = true)
@@ -88,13 +114,19 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
     world.show(pose, time)
     trail.show(pose, race.flight.velocity.norm, time.dt)
     openEye()
-    val viewpoint = app.look(camera.pose(plane = pose.origin), camera.fovY, camera.zoom)
+    val eyes = camera.pose(plane = pose.origin)
+    if (heard != null) heard.follow(race, pose, eyes, rides = !camera.isFree, time.realDt)
+    val viewpoint = app.look(eyes, camera.fovY, camera.zoom)
     tell(viewpoint)
+    world.follow(viewpoint)
     app.draw(viewpoint)
     shown()
   }
 
+  private def stickOfDemo(): Stick = if (fieldPilot != null) fieldPilot.nn.stick(race.flight) else Pilot.stick(race.flight, race.wayAhead, throttle = 0.9)
+
   private def readInput(): Unit = {
+    pad.read(app.input)
     menu.draw()
     if (desk != null) desk.keep()
     val input = app.input
@@ -102,10 +134,10 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
     if (input.wasPressed(GLFW_KEY_MINUS)) time.slower()
     if (input.wasPressed(GLFW_KEY_EQUAL)) time.faster()
     if (input.wasPressed(GLFW_KEY_C)) camera.switch()
-    if (input.wasPressed(GLFW_KEY_R)) beginAnew()
+    if (input.wasPressed(GLFW_KEY_R)) if (sight != null && sight.nn.isOnField) go(sight.nn) else beginAnew()
     if (input.wasPressed(GLFW_KEY_L)) world.areLampsOn = !world.areLampsOn
     if (input.wasPressed(GLFW_KEY_T)) trail.isOn = !trail.isOn
-    val hours = app.dt * input.axis(GLFW_KEY_RIGHT_BRACKET, GLFW_KEY_LEFT_BRACKET)
+    val hours = app.dt * Math.clamp(input.axis(GLFW_KEY_RIGHT_BRACKET, GLFW_KEY_LEFT_BRACKET) + (if (menu.isOpen) 0 else camera.hours), -1.0, 1.0)
     if (hours != 0) {
       clock.solarHour += hours
       clock.isByHand = true
@@ -113,7 +145,7 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
 
     camera.turn()
     if (camera.isFree) hands.letGo()
-    else if (isDemo) camera.look += (race.wayAhead - camera.look) * (1 - Math.exp(-2 * time.dt))
+    else if (isDemo) camera.look += ((if (fieldPilot != null) fieldPilot.nn.look else race.wayAhead) - camera.look) * (1 - Math.exp(-2 * time.dt))
     else hands.read(input, camera.look, app.dt)
   }
 
@@ -142,8 +174,26 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
       camera.standAt(PlaneCamera.usual)
     }
     this.sight = sight
-    race.fly(Placement.looking(sight.place, sight.place + sight.look))
+    camera.lift = if (sight.isOnField) PlaneCamera.liftOfLanding else PlaneCamera.usualLift
+    hands.throttle = sight.throttle
+    fieldPilot = if (sight.isOnField) new FieldPilot(Archipelago.runway, isOnFinal = sight == Sight.Final) else null
+    if (sight == Sight.TakeOff) race.stand(Archipelago.runway) else race.fly(Placement.looking(sight.place, sight.place + sight.look), sight.speed)
     jump(if (sight.view == null) sight.look else sight.view)
+  }
+
+  /** at night, over its street, the time stands and the camera is free */
+  def standOverVillage(): Unit = {
+    go(Sight.Dusk)
+    clock.solarHour = 20.5
+    time.isPaused = true
+    keys.isShown = false
+    val village = Archipelago.villages.head
+    def over(along: Double, aside: Double, height: Double): Pga3dPoint = {
+      val x = village.x - Math.sin(village.yaw) * along - Math.cos(village.yaw) * aside
+      val z = village.z + Math.cos(village.yaw) * along - Math.sin(village.yaw) * aside
+      Pga3dPoint(x, ground.surface(x, z) + height, z)
+    }
+    camera.leaveTo(over(-125, 20, 22), over(0, 0, 3))
   }
 
   def giveBackEvening(): Unit = {
@@ -177,6 +227,10 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
 
   def beginAnew(): Unit = {
     race.beginAnew()
+    hands.throttle = Hands.usualThrottle
+    fieldPilot = null
+    camera.lift = PlaneCamera.usualLift
+    if (sight != null && sight.nn.isOnField) sight = null
     if (!clock.isByHand) clock.solarHour = IslandsGame.startHour
     time.isPaused = false
     jump(race.firstLook)
@@ -190,8 +244,19 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
 
     tellKeys()
     if (race.isCrashed) app.text.line("You have crashed.  R to begin anew", y = 0.25, size = 0.05, color = LineColor(1, 0.45, 0.3))
-    if (!race.isWon && (sight == null || !menu.isOpen)) tellRace(viewpoint)
+    tellField()
+    if (!race.isWon && (sight == null || !menu.isOpen && !(sight.nn.isOnField && isAtField))) tellRace(viewpoint)
     congratulation.draw()
+  }
+
+  /** who has come here to land has no eyes for rings */
+  private def isAtField: Boolean = race.flight.isOnWheels || sight != null && sight.nn == Sight.Final
+
+  private def throttle: Double = if (isDemo) race.flight.stick.throttle else hands.throttle
+
+  private def tellField(): Unit = if (!race.isCrashed && !camera.isFree) {
+    val words = FieldWords.of(race.flight, Archipelago.runway, throttle, isByMouse = hands.steering == Steering.ByMouse)
+    if (words != null) app.text.line(words, y = 0.2, size = 0.035, color = KeyList.gold)
   }
 
   private def tellRace(viewpoint: Viewpoint): Unit = {
@@ -222,8 +287,8 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
     }
     val pace = if (time.isPaused) "   pause" else if (time.pace != 1) s"   time ×${time.pace}" else ""
     val minutes = (clock.solarHour * 60).toInt
-    app.text.line(f"$way%s   throttle ${hands.throttle * 100}%.0f %%   ${minutes / 60 % 24}%02d:${minutes % 60}%02d$pace%s", y = 0.93, size = 0.035)
-    keys.draw(KeyGroup.of(camera.isFree, isDemo, hands.steering, hasThree = app.monitors.refusal == null))
+    app.text.line(f"$way%s   throttle ${throttle * 100}%.0f %%   ${minutes / 60 % 24}%02d:${minutes % 60}%02d$pace%s", y = 0.93, size = 0.035)
+    keys.draw(if (sound != null) FlightKeys.firstWithSound else FlightKeys.first, FlightKeys.of(camera.isFree, isDemo, hands.steering, hasThree = app.monitors.refusal == null))
     if (!app.input.needsPointer && !camera.hasMouse) {
       app.text.line(s"click in the window: ${if (!camera.isFree && !isDemo && hands.steering == Steering.ByMouse) "steer" else "look around"} by the mouse again", y = 0.86, size = 0.035, color = KeyList.gold)
     }
@@ -232,7 +297,7 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
 
 
 object IslandsGame {
-  val types: ArraySeq[MaterialType[?]] = ArraySeq(GroundMaterial.ground, SeaMaterial.sea)
+  val types: ArraySeq[MaterialType[?]] = ArraySeq(GroundMaterial.ground) ++ Water.types
 
   /** The lamps of the villages glow in the dusk and do not burn, the clouds one flies among are white by day.
    * Without `vsync` the corner of the picture tells how many frames the card can draw. */

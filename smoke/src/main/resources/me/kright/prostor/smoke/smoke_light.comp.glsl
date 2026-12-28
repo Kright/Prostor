@@ -97,7 +97,7 @@ bool isRead(SmokeData d, vec3 place) {
   SmokeLevel finer = d.cells.levels.at[push.level - 1];
   vec3 at = (place - finer.corner) / finer.cell;
   vec3 edge = min(at, smokeLevelSize - at);
-  if (min(edge.x, min(edge.y, edge.z)) > 6.0) return false;
+  if (finer.share == 1.0 && min(edge.x, min(edge.y, edge.z)) > 6.0) return false;
   float cell = d.cells.levels.at[push.level].cell;
   for (int i = 0; i < 8; i++) {
     vec3 beside = vec3(ivec3(i, i >> 1, i >> 2) & 1) - 0.5;
@@ -117,9 +117,17 @@ void main() {
   int me = int(gl_LocalInvocationIndex);
   SmokeLevel level = d.cells.levels.at[push.level];
   vec3 middle = level.corner + (vec3(gl_WorkGroupID.xzy) * 4.0 + 2.0) * level.cell;
-  if (me < 4) skies[me] = skyRadiance(push.below, middle, smokeWays[me], 1.0);
-  if (me == 4) onGround = skyIlluminance(push.below, vec3(0.0, 1.0, 0.0));
-  if (me == 5) near = 0u;
+  ivec3 cell = ivec3(gl_GlobalInvocationID.xzy);
+  ivec2 texel = smokeCellTexel(push.level, cell);
+  // no smoke before the sun, nor in the block: most of them, and to ask all puffs is dear
+  vec2 inSmoke = wayInBox(d.low - 3.5 * level.cell, d.high + 3.5 * level.cell, middle, d.toSun);
+  if (inSmoke.x >= inSmoke.y) {
+    imageStore(storages[push.target], texel, vec4(0.0, 0.0, 0.0, 1.0));
+    if (push.isLamplit != 0) imageStore(storages[push.things], texel, vec4(1.0));
+    return;
+  }
+
+  if (me == 0) near = 0u;
   barrier();
 
   uint found = 0u;
@@ -137,6 +145,11 @@ void main() {
   barrier();
 
   bool isSmoky = (near & 2u) != 0u;
+  if (isSmoky) {
+    if (me < 4) skies[me] = skyRadiance(push.below, middle, smokeWays[me], 1.0);
+    if (me == 4) onGround = skyIlluminance(push.below, vec3(0.0, 1.0, 0.0));
+    barrier();
+  }
   bool isFine = smokeIsFar && level.cell > 2.0 && isSmoky;
   if (isFine) {
     for (int word = me; word < (d.count + 31) / 32; word += 64) {
@@ -150,7 +163,6 @@ void main() {
     barrier();
   }
 
-  ivec3 cell = ivec3(gl_GlobalInvocationID.xzy);
   vec3 place = smokeCellMiddle(level, cell);
   float first = 0.8 * level.cell;
   if (isFine && !isRead(d, place)) {
@@ -240,7 +252,6 @@ void main() {
       light += manyTimes * things * sun / (4.0 * smokePi) * smokeManyTimes(shut, toSun);
     }
   }
-  ivec2 texel = smokeCellTexel(push.level, cell);
   imageStore(storages[push.target], texel, vec4(min(light * smokeScale, smokeMost), through));
   if (push.isLamplit != 0) imageStore(storages[push.things], texel, vec4(things));
 }

@@ -1,11 +1,11 @@
 # The picture is wrong, the frame is slow
 
-For who makes a game: what is seen, what to open. `app` is a `ProstorApp`. Most is under F1, by `inspector = true`, all by a line of code.
+Sound: `sound/README.md`, 9; land: `nature/README.md`, 9. `app` is a `ProstorApp`. Most is under F1, by `inspector = true`, all by code.
 
 ## 1. What there is to look with
 | | It answers | How |
 |---|---|---|
-| **explain** | why a thing is seen or not and what covers it, how large it is in metres and pixels, which version and what chose it, whether it casts a shadow, what its lamps give | `app.explain(car.root)`; the path of a node in the panel Scene |
+| **explain** | why a thing is seen or not, what covers it, how large it is in metres and pixels, which version and why, whether it casts a shadow, what its lamps give | `app.explain(car.root)`; the path of a node in the panel Scene |
 | **counts** | how many objects, draws and triangles, by display, mirror, material, mesh and version, the dearest first; what is not drawn and why | `app.counts`; the panel Scene |
 | **times** | ms of each pass on the CPU and the GPU | the panel Times; `app.report`; two numbers in a corner: `new AppPace(app)` |
 | **views** | a number in place of the light of each pixel: section 2 | `app.view = SceneView.Overdraw`; the panel Scene, "shows" |
@@ -98,7 +98,7 @@ while (app.nextFrame()) {
 | Stripes on what is lit; light at the foot of a wall | | `ShadowBias`, `light/README.md`, 4 |
 | A thin post has a pale shadow | | the same: under 4 texels |
 | **Pale in a small mirror or in lacquer** | `explain`; right with `rays.perPixel` 0 | rays see the `Material` beside your `MaterialType`: `raytracing/README.md` |
-| **A mirror shows the sky alone** | `Rays`; `app.counts`, "the mirror …" | `scene.mirrors.isOn`; paint needs a `RayMaterial` and `hasRays`; rougher than 0.4 it is the sky by intent |
+| **A mirror shows the sky alone** | `Rays`; `app.counts`, "the mirror …" | `scene.mirrors.isOn`; paint needs a `RayMaterial` and `hasRays`; meant if rougher than 0.4, or `rays.pending` > 0 |
 | What sways or bends is cut off at the edge of the picture | | `reach` of its `VertexMovement` is too short |
 | A change of settings or of a shader is not seen | `app.settingsFailure`, `app.shadersFailure` | why it was given up |
 | A piece of GLSL of yours does nothing | `app.report`, its end | "not in any shader by now" |
@@ -117,6 +117,7 @@ Measure where it is slow, without a view, at one size of the window.
 | `main/depth_only`, and light too | `Triangles` red; `app.counts`, the first meshes | coarser versions: `lodPixels`, `NodeLod(detail = 0.5)`, `NodeLod(end = 150)` for grass. A large mesh with "its only version" was not made coarser: `car.notes`, `import/README.md` |
 | the same | `Layers` red | crowns and grass: fewer sheets one behind another, coarser versions far away; `skipsCovered` of the settings on |
 | `shadows`, `cull shadows` | the panel Scene, "maps of shadows drawn anew" | what sways without need: `movesShadow = false`; `levels`, `side` |
+| `shadows/sun …` in every frame, though nothing moves | the heights of what casts | the higher all is, the shorter are the steps of the sun: a thing far above or below the rest, hidden there perhaps. `scene.show(node, isShown = false)`, or a scale below a millimetre |
 | `lamps/maps` | the same | maps are drawn anew where something moves: `lamp.castsShadow = false` for the small ones; `texelsAFrame` |
 | `mirrors` | `app.counts`, "the mirror …" | `scene.mirrors.scale`, `fade` |
 | `rays` and light | `Rays`, `RayLight`: many in the one, black in the other | mark fewer materials, `turns = 1`; not for the Steam Deck |

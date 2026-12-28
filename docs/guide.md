@@ -194,7 +194,7 @@ Without sbt the options of Java are yours to pass, for a library cannot choose w
 | `-XX:SoftMaxHeapSize=3g` | what ZGC makes do with while it can; without it it grows towards the most |
 
 One jar made of all others has `Multi-Release: true` in its manifest, or LWJGL falls back to `sun.misc.Unsafe`, of which Java warns too. It warns so of any library with a `lazy val` made by a Scala before 3.8.
-The native libraries for Linux and Windows come with the engine; to leave one of them out: [`natives/README.md`](../natives/README.md).
+The native libraries for Linux and Windows come with the engine; to leave one of them out: [`natives/README.md`](../natives/README.md). **For who has no Java**: `tools/demos` packs the examples so, for Linux and for Windows on one computer: the jars without the natives of the other system, a Java of four modules by `jlink`, 80 MB in all, and a file to start. Copy it and change its list of programs.
 
 ## Next
 [`docs/wishes.md`](wishes.md): "I want X" and the line that does it. [`examples/README.md`](../examples/README.md): larger programs to copy from.

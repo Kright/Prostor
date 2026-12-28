@@ -59,16 +59,16 @@ private[scene] final class MaterialPipelines(compiler: ShaderCompiler, environme
    * @param isSwitching as for [[depth]]; blended things switch at once
    * @param isTraced    whether what is traced mirrors by `reflections`, else the sky */
   def color(bucket: DrawBucket, formats: VulkanTargetFormats, isSwitching: Boolean = false, isTraced: Boolean = false): VulkanPipeline = {
-    prepared(bucket.materialType, formats).color(bucket.coverage, bucket.doubleSided, isSwitching, isTraced, bucket.isThin)
+    prepared(bucket.materialType, formats).color(bucket.coverage, bucket.doubleSided, isSwitching, isTraced, bucket.variant)
   }
 
   /** Of blended things that are traced and have two sides: behind a pane is a cabin or a room, so its back mirrors nothing, and a shader that could trace
    * is dear there. [[fronts]] draws the other side, after it; null for all others, which [[color]] draws whole. */
   def backs(bucket: DrawBucket, formats: VulkanTargetFormats): VulkanPipeline | Null =
-    prepared(bucket.materialType, formats).backs(bucket.coverage, bucket.doubleSided)
+    prepared(bucket.materialType, formats).backs(bucket.coverage, bucket.doubleSided, bucket.variant)
 
   def fronts(bucket: DrawBucket, formats: VulkanTargetFormats): VulkanPipeline =
-    prepared(bucket.materialType, formats).color(bucket.coverage, doubleSided = false, isSwitching = false, isTraced = true, isThin = false)
+    prepared(bucket.materialType, formats).color(bucket.coverage, doubleSided = false, isSwitching = false, isTraced = true, bucket.variant)
 
   /** [[prepare]] for the numbers of any [[SceneView]] over the depth of such a picture */
   def prepareViews(typeName: String, formats: VulkanTargetFormats): Unit = {
@@ -79,7 +79,7 @@ private[scene] final class MaterialPipelines(compiler: ShaderCompiler, environme
   def viewed(bucket: DrawBucket, formats: VulkanTargetFormats, isSwitching: Boolean, view: SceneView): VulkanPipeline = {
     val found = of(bucket.materialType).findViews(formats)
     if (found == null) throw new IllegalStateException(s"no pipelines draw views of the material type '${bucket.materialType}' over $formats: `prepareViews` makes them")
-    found(view).of(bucket.coverage, bucket.isThin)(bucket.doubleSided, isSwitching)
+    found(view).of(bucket.coverage, bucket.variant)(bucket.doubleSided, isSwitching)
   }
 
   /** for every [[ScenePick]] */

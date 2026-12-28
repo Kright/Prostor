@@ -35,6 +35,8 @@ final class ModelLoader(scene: Scene, works: LoopWorks, placeholder: Model | Nul
     if (ofPlaceholder == null) ArraySeq.empty else ofPlaceholder.materials.map(material => (material, material.value))
   private var exposed = Double.PositiveInfinity
   private val awaited = ArrayBuffer[AwaitedModel]()
+  /** in the scene, and no view shows them yet */
+  private val coming = ArrayBuffer[ComingModel]()
   private val loads = ArrayBuffer[LoadedModel]()
   /** the cache is looked after by who uses it */
   private var hasRead = false
@@ -69,6 +71,20 @@ final class ModelLoader(scene: Scene, works: LoopWorks, placeholder: Model | Nul
     hasRead = true
   }
 
+  /** Puts a model under a node and gives what it is there to `stood` once views show it: at once, or where rays run by the [[update]] that finds their structures of it built. Never
+   * if it has left the scene by then.
+   *
+   * @param before leaves the scene as the model is seen */
+  private[prostor] def bring(model: SceneModel, under: SceneNode, before: SceneNode | Null = null)(stood: SceneNode => Unit): Unit = {
+    if (works.isAtOnce || scene.ready == null) {
+      if (before != null) scene.remove(before)
+      stood(scene.add(model, Placement.id, under))
+    } else {
+      val next = new ComingModel(scene.addWaiting(model, Placement.id, under), before, stood)
+      if (scene.letStand(next.node)) stand(next) else coming += next
+    }
+  }
+
   /** what is shown for a model that is not there; null for nothing */
   private[prostor] def standIn(under: SceneNode): SceneNode | Null = if (ofPlaceholder == null) null else scene.add(ofPlaceholder, Placement.id, under)
 
@@ -82,6 +98,7 @@ final class ModelLoader(scene: Scene, works: LoopWorks, placeholder: Model | Nul
       if (model != null || work.failure != null || work.isClosed) awaited.remove(i) else i += 1
       if (model != null) stand(model)
     }
+    showComing()
     if (trims != null && hasRead) trims.update(isQuiet = awaited.isEmpty)
   }
 
@@ -139,10 +156,29 @@ final class ModelLoader(scene: Scene, works: LoopWorks, placeholder: Model | Nul
   }
 
   private def standUp(loaded: LoadedModel, model: SceneModel): Unit = if (!loaded.isClosed) {
-    val before = loaded.placeholder
+    bring(model, under = loaded.root, before = loaded.placeholder) { node =>
+      loaded.arrive(model, node)
+      loaded.root.isAwaited = false
+    }
+  }
+
+  private def showComing(): Unit = {
+    var i = 0
+    while (i < coming.length) {
+      val next = coming(i)
+      val isHere = next.node.isInScene
+      // asked twice without a frame between a scene lets it stand
+      val stands = isHere && !next.isNew && scene.letStand(next.node)
+      next.isNew = false
+      if (stands || !isHere) coming.remove(i) else i += 1
+      if (stands) stand(next)
+    }
+  }
+
+  private def stand(next: ComingModel): Unit = {
+    val before = next.before
     if (before != null) scene.remove(before)
-    loaded.arrive(model, scene.add(model, Placement.id, under = loaded.root))
-    loaded.root.isAwaited = false
+    next.stood(next.node)
   }
 }
 
@@ -167,3 +203,11 @@ object ModelLoader {
 
 /** @param stand takes the model once it is read */
 private final class AwaitedModel(val work: LoopWork[SceneModel], val stand: SceneModel => Unit)
+
+
+/** @param before what is seen until then
+ * @param stood  takes the node once views show it */
+private final class ComingModel(val node: SceneNode, val before: SceneNode | Null, val stood: SceneNode => Unit) {
+  /** no [[ModelLoader.update]] has seen it */
+  var isNew = true
+}

@@ -10,13 +10,9 @@ vec4 smokeBefore(SmokeSeen smoke, vec3 direction, float metres) {
 // near by and sees them from the same side.
 vec3 smokeMarched(SmokeSeen smoke, SmokeCells cells, int steps, vec3 from, vec3 direction, float metres, out vec3 added) {
   added = vec3(0.0);
-  vec3 inverse = 1.0 / mix(direction, vec3(1e-6), lessThan(abs(direction), vec3(1e-6)));
-  vec3 one = (smoke.low - from) * inverse;
-  vec3 other = (smoke.high - from) * inverse;
-  vec3 comes = min(one, other);
-  vec3 goes = max(one, other);
-  float near = max(max(comes.x, comes.y), max(comes.z, 0.0));
-  float far = min(min(goes.x, goes.y), goes.z);
+  vec2 smoky = wayInBox(smoke.low, smoke.high, from, direction);
+  float near = smoky.x;
+  float far = smoky.y;
   if (metres >= 0.0) far = min(far, metres);
   if (near >= far) return vec3(1.0);
 

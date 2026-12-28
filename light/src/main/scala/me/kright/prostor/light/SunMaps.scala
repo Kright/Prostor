@@ -93,6 +93,7 @@ final class SunMaps(scene: Scene, startWith: SunShadows = SunShadows(), boxes: P
     val eye = seen.viewpoint.position
     if (isLost) renewed = null
     for (i <- FastRange(levels.length)) follow(levels(i), eye)
+    followWithSpare(eye)
     isLost = false
     tellChanges()
     renew(eye)
@@ -218,6 +219,11 @@ final class SunMaps(scene: Scene, startWith: SunShadows = SunShadows(), boxes: P
       if (renewed eq level) renewed = null
     }
     else map.follow(eye)
+  }
+
+  /** as a level does, for it is read around the eye of the frame of its last piece, not of its first */
+  private def followWithSpare(eye: Pga3dPoint): Unit = if (renewed != null) {
+    if (spare.offMiddle(eye) > SunMaps.mostOffMiddle) renewed = null else spare.follow(eye)
   }
 
   private def tellChanges(): Unit = {

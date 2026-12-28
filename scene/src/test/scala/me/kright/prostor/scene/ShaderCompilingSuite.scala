@@ -18,6 +18,7 @@ class ShaderCompilingSuite extends SceneSuite {
   private val others = ArraySeq(
     paint.copy(state = MaterialState.Blended, opacity = 0.4),
     paint.copy(transmission = 0.8),
+    paint.copy(transmission = 0.8, baseColor = LinearColor(0.5, 0.5, 0.5)),
     paint.copy(state = MaterialState.CutOut(0.5)),
     paint.copy(state = MaterialState.Marking(1)),
     paint.copy(diffuseTransmission = 0.8),
@@ -61,10 +62,10 @@ class ShaderCompilingSuite extends SceneSuite {
   deviceTest("beforehand: a load brings all that its types can be, and a change makes nothing") {
     withScope { scope =>
       val scene = scope(sceneBy(Beforehand))
-      val ofStandard = withSwitching("depth", "standard/opaque", "standard/thin", "standard/coverage") + "standard/blended"
+      val ofStandard = withSwitching("depth", "standard/opaque", "standard/thin", "standard/coverage") + "standard/blended" + "standard/tinted"
       assert(programs == ofStandard)
       val ball = ballIn(scene, tinted)
-      val all = ofStandard ++ withSwitching("tinted/opaque", "tinted/thin", "tinted/coverage") + "tinted/blended"
+      val all = ofStandard ++ withSwitching("tinted/opaque", "tinted/thin", "tinted/coverage") + "tinted/blended" + "tinted/tinted"
       assert(programs == all)
       for (other <- others) {
         scene.change(ball.material("paint"), other.copy(slot = tinted.slot))

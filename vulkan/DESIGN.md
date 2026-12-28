@@ -71,7 +71,7 @@ Names are without the prefix `Vulkan`. **Not there**: descriptor sets, vertex la
 |---|---|
 | `DrawIndirectFirstInstance` | `drawIndirect` is refused by name; direct draws remain. A scene puts it into its needs |
 | `DrawIndirectCount` | `clearDraws` empties the commands too, `drawIndirect` draws the full length, split by `maxDrawIndirectCount` (65 535 at least). So are buffers of more commands than that drawn on any device, and without `MultiDrawIndirect` it is a call a command. llvmpipe counts as lacking it: there a draw without a count takes that of the counted one before it (Mesa 25.2.8) |
-| `DepthClamp`, `DepthResolveMinMax`, `TextureCompressionBc`, `Swapchain` | the pipeline, the pass, the image, the window surface is refused by name; ask `has` first |
+| `DepthClamp`, `DepthResolveMinMax`, `DualSourceBlend`, `TextureCompressionBc`, `Swapchain` | the pipeline, the pass, the image, the window surface is refused by name; ask `has` first |
 | `RayQuery` | one name for the features `rayQuery` and `accelerationStructure` with their three extensions; without them the classes of a `VulkanStructure` are refused by name, and nothing else is different |
 | `Barycentrics` | `fragmentShaderBarycentric` with its extension, `gl_BaryCoordEXT` in GLSL; without it a shader that asks for it is not made: ask `has` first |
 | `SamplerAnisotropy`, `HdrMetadata`, `MemoryBudget`, `DebugUtils`, `Timestamps`, `PipelineStatistics` | without it; the display is told nothing; the size of the heap; no names; `gpuNsOf` is -1; null |
@@ -142,6 +142,7 @@ or when it is closed unsubmitted. The true last use is hidden by addresses and i
 - **Uploads** run before the lists of their submit. The first copy waits for all before it; a copy into bytes written since the last barrier gets a
   barrier first, and so does every 64th, for only 64 targets are remembered. Constants of a frame that
   lists of several threads share go through `uploads.write`.
+- `uploads.fillPart` is one copy with an offset; barriers and the state "written" are of the whole layer, so a part of a new image leaves the rest undefined.
 - **`uploads.awaitRoom(bytes) { … }` around each large write of a loader** lets no more than `needs.loadedBytes`, 16 MB, go with one submit: 1.9 GB/s at 120 frames a second.
   It waits for the next submit, never on the owner's thread, nor when none came for 0.1 s, so an owner that waits for a loader hangs nobody. A larger write goes
   alone. The write is its body, for a submit may come between the two: when the wait stood before the write, that submit forgot the bytes let through, and the next one had 8 MB of a mesh in place of 4. 960 MB by eight loaders at once: 17 MB a submit in place of 67, 1.5 to 2.6 ms of the RTX 4080 in place of 5 to 7, and 0.7 s in place of 0.5; on the Steam Deck 1.9 ms in
@@ -287,7 +288,7 @@ The four are aliases of `GpuHandle[Kind]`, an `int` in GLSL.
   - **Its size**: what no program asks for any more stays in it, nobody can tell which that is. A file for another version of the driver is removed; one past 256 MB is begun anew.
 - **A program without a fragment shader** draws a depth alone, and is refused for a pass with colours. **A fragment shader writes each colour of its pass, all
   its channels, the alpha too where it is blended by, and no other**: refused by name when the pipeline is made, for in a colour nobody writes one card leaves the last picture and another black, and the
-  layer says nothing of it. Colours, layers, samples and formats the device has no pass into are refused there too: llvmpipe dies of a pipeline for them. What
+  layer says nothing of it. The second output of `VulkanBlend.PremultipliedByChannel`, `index = 1`, is held to the same: it is there with this blend, with no other, and for one colour. Colours, layers, samples and formats the device has no pass into are refused there too: llvmpipe dies of a pipeline for them. What
   a vertex shader hands to a fragment one is held together by the layer alone.
 - **A fragment shader may know what it writes**: with `VulkanTargetFormats.glsl` in its text `colorFormat` is the `VkFormat` of the first colour of the pass. It is the constant of
   specialization 0, set when the pipeline is made, so a branch by it costs nothing, and nobody has to tell the shader. Others are not set: they keep their defaults.

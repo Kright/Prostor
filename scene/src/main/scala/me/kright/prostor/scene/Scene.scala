@@ -58,7 +58,7 @@ final class Scene(compiler: ShaderCompiler,
    * a little. */
   @volatile var skipsCovered: Boolean = false
   /** whatever has a [[MirrorMaterial]] */
-  val mirrors: SceneMirrors = scope.addOrCloseScope(new SceneMirrors(this))
+  val mirrors: SceneMirrors = scope.addOrCloseScope(new SceneMirrors(this, compiler))
   private val allTypes = (types ++ reflections.types) :+ mirrors.materialType
   /** what they change goes round the checks of this class */
   private[prostor] val tables: SceneTables = scope.addOrCloseScope(new SceneTables(compiler, room, allTypes, hasRays = reflections.sendsRays && reflections.isPossible(device),
@@ -137,12 +137,47 @@ final class Scene(compiler: ShaderCompiler,
     tables.objects.add(model, places)
   }
 
+  /** Room for so many objects beside those that are, before a forest comes piece by piece: else the tables double as they fill, each time in a frame of 2 to 9 ms.
+   * [[SceneLimits]] do it at the start. */
+  def reserve(objects: Int): Unit = writer("reserve") {
+    if (objects < 0) throw new IllegalArgumentException(s"room for $objects objects")
+    tables.objects.reserve(objects)
+  }
+
   /** What moves with another node: a lamp on a car, a wheel that was not in its model.
    *
    * @param place relative to `under` */
   def add(model: SceneModel, place: Placement, under: SceneNode): SceneNode = change("add", under) {
     requireLoadedHere(model)
     tables.objects.add(model, FlatArray.from(ArraySeq(place)), under)
+  }
+
+  private[prostor] def ready: ReadyVersions | Null = culler.ready
+
+  private[prostor] def ready_=(value: ReadyVersions | Null): Unit = culler.ready = value
+
+  /** [[add]] of what no view shows until [[letStand]] says that it stands. */
+  private[prostor] def addWaiting(model: SceneModel, place: Placement, under: SceneNode): SceneNode = change("add", under) {
+    val node = add(model, place, under)
+    val ready = culler.ready
+    if (ready != null) {
+      node.waitsSince = ready.time
+      tables.objects.reclassify(node)
+    }
+    node
+  }
+
+  /** Asked once a frame of what [[addWaiting]] gave: whether it is seen from the next [[select]] on. It is where nothing has to be made of its versions, or all is, and where no frame
+   * was drawn since the last question: nobody would ever ask for them. */
+  private[prostor] def letStand(node: SceneNode): Boolean = change("letStand", node) {
+    val ready = culler.ready
+    if (node.waitsSince >= 0) {
+      if (ready == null || node.waitedAt == ready.time || ready.isReady(node, since = node.waitsSince)) {
+        node.waitsSince = -1
+        tables.objects.reclassify(node)
+      } else node.waitedAt = ready.time
+    }
+    node.waitsSince < 0
   }
 
   /** A node without a model: a place for one that is still loaded, or for a camera on a car, see [[SceneNode.inWorld]].

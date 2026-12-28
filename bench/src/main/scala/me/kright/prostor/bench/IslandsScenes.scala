@@ -3,7 +3,7 @@ package me.kright.prostor.bench
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.{AppEye, ProstorApp}
 import me.kright.prostor.examples.islands.{Archipelago, IslandsGame, IslandsWorld, Pilot, PlaneBones, PlaneModel, PlaneTrail, Race, Stick, WorldTime}
-import me.kright.prostor.view.Environment
+import me.kright.prostor.view.{Environment, Viewpoint}
 import me.kright.prostor.model.Placement
 import me.kright.prostor.sky.EarthSky
 import me.kright.prostor.smoke.Smoke
@@ -41,7 +41,7 @@ object IslandsScenes {
       time.advance(app.dt)
       world.show(race.flight.pose, time)
       val plane = race.flight.pose
-      BenchView(app.look(Placement.looking(plane.origin - plane.axisZ * 13.5 + Pga3dVector(0, 3.4, 0), plane.origin + plane.axisZ * 22).pose, fovY = 0.95))
+      shown(world, app.look(Placement.looking(plane.origin - plane.axisZ * 13.5 + Pga3dVector(0, 3.4, 0), plane.origin + plane.axisZ * 22).pose, fovY = 0.95))
     }
   })
 
@@ -56,7 +56,7 @@ object IslandsScenes {
     () => {
       time.advance(app.dt)
       world.show(race.flight.pose, time)
-      BenchView(app.look(Placement.looking(Pga3dPoint(6500, 2600, 5200), Pga3dPoint(1500, 0, -600)).pose, fovY = 1.2))
+      shown(world, app.look(Placement.looking(Pga3dPoint(6500, 2600, 5200), Pga3dPoint(1500, 0, -600)).pose, fovY = 1.2))
     }
   })
 
@@ -86,7 +86,7 @@ object IslandsScenes {
     race.fly(Placement.looking(Pga3dPoint(900, 200, -700), Pga3dPoint(800, 200, -700)))
     () => {
       world.show(race.flight.pose, time)
-      BenchView(app.look(Placement.looking(Pga3dPoint(906, 196, -703), Pga3dPoint(900, 200, -700)).pose, fovY = 0.8))
+      shown(world, app.look(Placement.looking(Pga3dPoint(906, 196, -703), Pga3dPoint(900, 200, -700)).pose, fovY = 0.8))
     }
   })
 
@@ -103,7 +103,7 @@ object IslandsScenes {
       eye.follow()
       time.advance(app.dt)
       world.show(plane, time)
-      BenchView(app.look(Placement.looking(plane.origin - plane.axisZ * 12 + Pga3dVector(0, 2.4, 0), plane.origin + plane.axisZ * 22).pose, fovY = 0.95))
+      shown(world, app.look(Placement.looking(plane.origin - plane.axisZ * 12 + Pga3dVector(0, 2.4, 0), plane.origin + plane.axisZ * 22).pose, fovY = 0.95))
     }
   })
 
@@ -128,9 +128,14 @@ object IslandsScenes {
       world.show(race.flight.pose, time)
       val plane = race.flight.pose.origin
       val ahead = race.flight.velocity.normalizedByNorm
-      BenchView(app.look(Placement.looking(plane - ahead * 12 + Pga3dVector(0, 2.4, 0), plane + ahead * 22).pose, fovY = 0.95))
+      shown(world, app.look(Placement.looking(plane - ahead * 12 + Pga3dVector(0, 2.4, 0), plane + ahead * 22).pose, fovY = 0.95))
     }
   })
 
   val all: ArraySeq[BenchScene] = ArraySeq(sunset, fromAbove, plane, lacquer, inCloud, trail)
+
+  private def shown(world: IslandsWorld, view: Viewpoint): BenchView = {
+    world.follow(view)
+    BenchView(view)
+  }
 }

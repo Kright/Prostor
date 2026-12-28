@@ -1,6 +1,7 @@
 package me.kright.prostor.examples.islands
 
 import me.kright.prostor.model.*
+import me.kright.prostor.nature.Noise
 import me.kright.prostor.scene.MaterialType
 import me.kright.prostor.vulkan.struct.{GpuStruct, GpuTexture}
 
@@ -54,13 +55,17 @@ object GroundMaterial {
       return s;
     }""") { (_, maps) => GroundLook(maps("noise")) }
 
-  /** tiles of one node do not crack; those that are deep under water are left out */
-  def land(hills: HeightMap)(using Arena): Model = {
+  /** Tiles of one node do not crack; those that are deep under water are left out.
+   *
+   * @param strip lies on them: coarser versions of the land under it would come through it */
+  def land(hills: HeightMap, strip: Runway)(using Arena): Model = {
     // a ray knows no `surface` of the ground: it meets the picture
     val noise = Noise.image
     val side = hills.cell * (hills.columns - 1)
     val material = Material("ground", roughness = 0.95, diffuseRoughness = 0.9, baseColorMap = new Texture(LandPicture(hills, noise), Wrap.Clamp, Wrap.Clamp, smooth = true), uv = UvTransform(scale = Uv(1 / side, 1 / side)),
       slot = MaterialSlot("ground", numbers = Map.empty, maps = Map("noise" -> SlotMap(Noise.textureOf(noise), MapRole.Data))))
-    Model(Node("land", parts = hills.tiles("land").filter(_.box.max.y > -3).map(MeshPart(_, material))))
+    Model(Node("land", parts = hills.tiles("land").filter(_.box.max.y > -3).map { tile =>
+      MeshPart(tile, material, limits = if (strip.isOn(tile.box)) LodLimits(error = 0.005) else LodLimits.none)
+    }))
   }
 }

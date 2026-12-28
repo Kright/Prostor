@@ -1,6 +1,6 @@
 package me.kright.prostor.scene.pipeline
 
-import me.kright.prostor.scene.MaterialCoverage
+import me.kright.prostor.scene.{MaterialCoverage, MaterialVariant}
 import me.kright.prostor.scene.pipeline.LitPipelines.*
 import me.kright.prostor.vulkan.*
 
@@ -16,13 +16,21 @@ private[scene] final class LitPipelines(programs: LitPrograms, formats: VulkanTa
   private val markings = PipelineVariants.of(programs.blended, over.copy(depthBias = biasOfMarkings), formats)
   private val blended = PipelineVariants.of(programs.blended, over, formats)
 
-  def of(coverage: MaterialCoverage, isThin: Boolean): PipelineVariants = coverage match {
-    case MaterialCoverage.Opaque | MaterialCoverage.CutOut => if (isThin) thin else opaque
+  private val overByChannel = over.copy(blend = VulkanBlend.PremultipliedByChannel)
+  private val tinted = if (programs.tinted eq programs.blended) blended else PipelineVariants.of(programs.tinted, overByChannel, formats)
+  private val blendedBacks = new WantedPipeline(programs.blended, over.copy(cull = VulkanCull.Front), formats)
+  private val tintedBacks = if (programs.tinted eq programs.blended) blendedBacks else new WantedPipeline(programs.tinted, overByChannel.copy(cull = VulkanCull.Front), formats)
+
+  def of(coverage: MaterialCoverage, variant: MaterialVariant): PipelineVariants = coverage match {
+    case MaterialCoverage.Opaque | MaterialCoverage.CutOut => if (variant == MaterialVariant.Thin) thin else opaque
     case MaterialCoverage.Marking => markings
-    case MaterialCoverage.Blended => blended
+    case MaterialCoverage.Blended => if (variant == MaterialVariant.Tinted) tinted else blended
   }
 
-  def all: ArraySeq[WantedPipeline] = ArraySeq(opaque, thin, markings, blended).distinct.flatMap(_.all)
+  /** the far sides of what is blended, alone; not among [[all]] */
+  def backs(variant: MaterialVariant): WantedPipeline = if (variant == MaterialVariant.Tinted) tintedBacks else blendedBacks
+
+  def all: ArraySeq[WantedPipeline] = ArraySeq(opaque, thin, markings, blended, tinted).distinct.flatMap(_.all)
 }
 
 
@@ -31,8 +39,4 @@ private[scene] object LitPipelines {
   private val overlaid: VulkanPipelineState = VulkanPipelineState(depthWrite = false, blend = VulkanBlend.Premultiplied)
   /** A marking and what it lies on have triangles of their own and versions that are off by a pixel each. Measured, see DESIGN.md. */
   val biasOfMarkings: VulkanDepthBias = VulkanDepthBias(steps = 16, pixels = 2)
-
-  /** the far sides of what is blended, alone */
-  def backs(programs: LitPrograms, formats: VulkanTargetFormats): WantedPipeline =
-    new WantedPipeline(programs.blended, overlaid.copy(cull = VulkanCull.Front), formats)
 }

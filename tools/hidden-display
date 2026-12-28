@@ -68,4 +68,5 @@ if [[ -n ${HIDDEN_MONITORS:-} ]]; then
   libraries=$stand${libraries:+:$libraries}
 fi
 
-LD_LIBRARY_PATH=$libraries DISPLAY=$display PROSTOR_TEST_DISPLAY=$display WAYLAND_DISPLAY="" XDG_SESSION_TYPE=x11 "$@"
+# and in silence: nobody hears what is run there either
+SDL_AUDIO_DRIVER=${SDL_AUDIO_DRIVER:-dummy} LD_LIBRARY_PATH=$libraries DISPLAY=$display PROSTOR_TEST_DISPLAY=$display WAYLAND_DISPLAY="" XDG_SESSION_TYPE=x11 "$@"

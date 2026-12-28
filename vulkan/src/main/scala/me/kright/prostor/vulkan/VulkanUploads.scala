@@ -70,6 +70,12 @@ final class VulkanUploads private[vulkan](device: VulkanDevice, stagingBytes: Lo
   /** [[writeImage]] for every frame: it makes no object of the segment */
   inline def fill(to: VulkanImage, mip: Int, layer: Int)(inline body: VulkanUploadWrite => Unit): VulkanTicket = filled(begin(to, mip, layer))(body)
 
+  /** A rectangle of one mip of one layer, from `x`, `y`, counted from the top left; the other texels stay. For what is not compressed.
+   *
+   * @param body fills `width * height` texels: rows from the top, without gaps */
+  inline def fillPart(to: VulkanImage, x: Int, y: Int, width: Int, height: Int, mip: Int = 0, layer: Int = 0)(inline body: VulkanUploadWrite => Unit): VulkanTicket =
+    filled(beginPart(to, x, y, width, height, mip, layer))(body)
+
   /** commits a write once `body` has filled it; one that throws leaves nothing behind */
   inline def filled(write: VulkanUploadWrite)(inline body: VulkanUploadWrite => Unit): VulkanTicket = {
     try body(write) catch {
@@ -87,17 +93,36 @@ final class VulkanUploads private[vulkan](device: VulkanDevice, stagingBytes: Lo
   }
 
   def begin(to: VulkanImage, mip: Int, layer: Int): VulkanUploadWrite = {
+    requirePlace(to, mip, layer)
+    begin(to, 0, 0, to.info.widthAt(mip), to.info.heightAt(mip), mip, layer)
+  }
+
+  def beginPart(to: VulkanImage, x: Int, y: Int, width: Int, height: Int, mip: Int, layer: Int): VulkanUploadWrite = {
+    requirePlace(to, mip, layer)
+    inlineRequire(!to.info.format.isCompressed)(s"an upload into a part of ${to.label}, whose format ${to.info.format} is of blocks: only whole mips")
+    inlineRequire(x >= 0 && y >= 0 && width > 0 && height > 0 && x <= to.info.widthAt(mip) - width && y <= to.info.heightAt(mip) - height) {
+      s"an upload of ${width}x$height texels to $x, $y of mip $mip of ${to.label}, which is ${to.info.widthAt(mip)}x${to.info.heightAt(mip)} there"
+    }
+    begin(to, x, y, width, height, mip, layer)
+  }
+
+  private def requirePlace(to: VulkanImage, mip: Int, layer: Int): Unit = {
     inlineRequire(mip >= 0 && mip < to.info.mipLevels && layer >= 0 && layer < to.arrayLayers) {
       s"an upload into mip $mip of layer $layer of ${to.label}, ${to.shape}"
     }
     inlineRequire(to.info.samples == 1)(s"an upload into ${to.label}, which has ${to.info.samples} samples")
-    synchronized {
-      val write = begin(to)(to.levelBytes(mip))
-      write.toImage = to
-      write.mip = mip
-      write.layer = layer
-      write
-    }
+  }
+
+  private def begin(to: VulkanImage, x: Int, y: Int, width: Int, height: Int, mip: Int, layer: Int): VulkanUploadWrite = synchronized {
+    val write = begin(to)(to.info.format.byteSize(width, height))
+    write.toImage = to
+    write.mip = mip
+    write.layer = layer
+    write.x = x
+    write.y = y
+    write.width = width
+    write.height = height
+    write
   }
 
   private inline def begin(to: VulkanResource)(inline bytes: Long): VulkanUploadWrite = {
@@ -206,7 +231,7 @@ final class VulkanUploads private[vulkan](device: VulkanDevice, stagingBytes: Lo
   private def copyToImage(list: VulkanCommandList, write: VulkanUploadWrite, to: VulkanImage): Unit = {
     list.images.use(to, write.mip, 1, write.layer, 1, VulkanImageUse.CopyDestination)
     list.barriers.flush()
-    list.copies.bufferToImage(write.from.nn, write.fromByte, to, write.mip, write.layer)
+    list.copies.bufferToImage(write, to)
     // these copies go before whatever is submitted after this moment
     to.stored(to.part(write.mip, write.layer)) = true
   }

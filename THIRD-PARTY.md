@@ -13,9 +13,10 @@ By `prostor-engine`, if nothing else is said. Texts, authors and years are in `N
 
 | Library | Version | What for | Brought by | Licence |
 |---|---|---|---|---|
-| [LWJGL](https://github.com/LWJGL/lwjgl3): `lwjgl`, `lwjgl-vulkan`, `lwjgl-vma`, `lwjgl-spvc`, `lwjgl-glfw`, `lwjgl-shaderc`, `lwjgl-stb`, `lwjgl-meshoptimizer`, `lwjgl-ktx` | 3.4.3 | the way from Java to the libraries below | `natives`, `vulkan`, `glfw`, `glsl`, `text`, `import` | BSD, 3 clauses |
+| [LWJGL](https://github.com/LWJGL/lwjgl3): `lwjgl`, `lwjgl-vulkan`, `lwjgl-vma`, `lwjgl-spvc`, `lwjgl-glfw`, `lwjgl-shaderc`, `lwjgl-stb`, `lwjgl-meshoptimizer`, `lwjgl-ktx`, `lwjgl-sdl` | 3.4.3 | the way from Java to the libraries below | `natives`, `vulkan`, `glfw`, `glsl`, `text`, `import`; `lwjgl-sdl`, and `lwjgl-stb` too, by `prostor-sound`, which `prostor-engine` does without | BSD, 3 clauses |
 | [imgui-java](https://github.com/SpaiR/imgui-java): `imgui-java-binding`, `imgui-java-natives-linux`, `imgui-java-natives-windows` | 1.92.7.1 | panels | `imgui`, `monitors` | MIT |
 | [KTX-Software](https://github.com/KhronosGroup/KTX-Software), our build | 5.0.0-rc2 | images in blocks for the GPU | `import`, in `prostor-ktx-natives-linux` and `prostor-ktx-natives-windows` | Apache 2.0 and others: [`ktx/LICENCES.md`](ktx/LICENCES.md) |
+| [Steam Audio](https://github.com/ValveSoftware/steam-audio), changed and built by us | 4.8.1 | a head for headphones, walls for sound | `prostor-acoustics`, which `prostor-engine` does without, in `prostor-acoustics-natives-linux` and `prostor-acoustics-natives-windows` | Apache 2.0 and others: [`acoustics/LICENCES.md`](acoustics/LICENCES.md) |
 | [jsoniter-scala](https://github.com/plokhotnyuk/jsoniter-scala): `jsoniter-scala-core` | 2.45.0 | JSON | `gltf`, `scenefile`, `remote` | MIT |
 | [KrightGameTools](https://github.com/Kright/KrightGameTools): `gametools-*` | 0.13.2 | geometry, matrices, arrays; by the author of Prostor | `model` and most others | MIT |
 | [ArrayView](https://github.com/Kright/ArrayView): `arrayview` | 0.4.2 | under KrightGameTools; by the author of Prostor | the same | MIT |
@@ -31,6 +32,8 @@ Read in their sources, at the commits they are built from.
 | `lwjgl-vma` | Vulkan Memory Allocator by AMD | MIT |
 | `lwjgl-shaderc` | shaderc, SPIRV-Tools; SPIRV-Headers; glslang | Apache 2.0; MIT; BSD of 2 and 3 clauses, MIT and a permissive one of NVIDIA. Its parser is made by GNU Bison, which lets such a work go under any licence |
 | `lwjgl-stb` | stb | MIT or public domain, by choice |
+| `lwjgl-sdl` | SDL 3.4.14 | zlib |
+| | in it hidapi, yuv2rgb, a header of OpenVR; protocols of Wayland, keys and settings of X; mathematics of Sun; miniz, dlmalloc | BSD of 3 clauses; MIT and its older words; permissive; public domain |
 | `lwjgl-meshoptimizer` | meshoptimizer | MIT |
 | `lwjgl-spvc`, `lwjgl-ktx` | Java alone, no natives of LWJGL's | |
 | `imgui-java-natives-*` | Dear ImGui with its fonts ProggyClean and ProggyForever, ImPlot, imnodes, ImGuizmo, imgui-node-editor, ImGuiColorTextEdit, imgui-knobs, the memory editor of imgui_club | MIT |
@@ -45,18 +48,22 @@ Read in their sources, at the commits they are built from.
 | the stars: the Henry Draper Catalogue, 1918–1924, by the copy of NASA | `prostor-stars`; [`stars/DESIGN.md`](stars/DESIGN.md) | public domain |
 | the face of the moon: the camera of NASA's Lunar Reconnaissance Orbiter | the same | public domain |
 
+**The head** in `prostor-acoustics-natives-*` is subject 124 of the CIPIC HRTF Database, free for any use with its notice. The University of California asks, as a courtesy and not as a term, that who develops a commercial product with it writes them so: the address is in `NOTICES.txt`.
+
 ## In the repository, and in no jar of the engine
 - **The roadster** of [`examples/drift`](examples/drift/README.md): by the author of Prostor, MIT.
+- **The demos to download**, by `tools/demos`, have a Java with them: modules of [Eclipse Temurin](https://adoptium.net), GPL 2 with the Classpath Exception, with their texts in `runtime/legal`; `README.txt` there names its version and where its source is.
 - **The physics of the plane** in [`examples/islands`](examples/islands/README.md): those of Dragonfly, by the same author, MIT.
 - **Three models of Khronos** for tests, CC0 1.0: `gltf/src/test/resources/khronos/README.md`.
+- **A sound of tests**, `two-tones.ogg` of `sound/src/test/resources`: two tones made by numbers, MIT.
 - **Pictures of tests**, `import/src/testkit/resources`: made by `make.py` beside them; `photograph.jpg`, `normals.jpg` and `normals-rough.jpg` are cut from asphalt_01 and asphalt_pit_lane of [Poly Haven](https://polyhaven.com/license), CC0. The colour profiles in two are those of Little CMS, "No copyright, use freely".
-- **The pictures of `README.md`** are frames of Prostor, MIT; the lantern in them is a model of Khronos, CC0.
+- **The pictures of `README.md`** are frames of Prostor, MIT.
 - **`tools/models` fetches more** and git does not hold it; each has its licence in `tools/models.txt`. All are CC0 but four of Khronos under CC BY 4.0: who shows a picture of them names the author.
   NegativeScaleTest, NormalTangentMirrorTest and AlphaBlendModeTest are by Ed Mackey, Analytical Graphics, Inc.; OrientationTest is by Khronos.
 
 ## Formulas of others
 Taken are formulas and numbers, which are free; the code is our own, and no notice is asked for. Papers are named where a formula stands, and in the `DESIGN.md` of `sky`, `tone`, `view`, `light` and `smoke`.
-Nearest to code of others are a few lines each: the hash of the noises, three multipliers and the end of MurmurHash (`cloud_noise.glsl`, `smoke_noise.glsl`), the hash PCG (`star_twinkle.glsl`), and the tables of BC7 out of the specification of the format, in a test.
+Nearest to code of others are a few lines each: the hash of the noises, three multipliers and the end of MurmurHash (`cloud_noise.glsl`, `smoke_noise.glsl`), and one like it with two (`grass_moved.glsl`), the hash PCG (`star_twinkle.glsl`), and the tables of BC7 out of the specification of the format, in a test.
 
 ## For tests and the build alone
 A game gets none of these.
@@ -70,7 +77,7 @@ A game gets none of these.
 The natives of `lwjgl-spvc`, SPIRV-Cross, serve tests alone: Apache 2.0. sbt is under Apache 2.0; its one plugin here, sbt-pgp, which signs a release, is under BSD of 3 clauses. The programs that `tools` calls, as docker, Xvfb, ffmpeg or fontTools, are those of your computer; nothing of them is handed on.
 
 ## How this is kept right
-`ThirdPartySuite` compares both tables of libraries with what sbt resolves, and the versions with `NOTICES.txt`: a new library or another version fails it. KTX-Software is ours to build and lies in git, so `PublishedModulesSuite` compares it with the tag in `tools/ktx-natives`. Then, before the number is changed:
+`ThirdPartySuite` compares both tables of libraries with what sbt resolves, and the versions with `NOTICES.txt`: a new library or another version fails it. KTX-Software and Steam Audio are ours to build and lie in git, so `PublishedModulesSuite` compares them with the tags in `tools/ktx-natives` and `tools/acoustics-natives`. Then, before the number is changed:
 1. read the licence in the sources of that version, not in the pom alone;
 2. for natives see what is compiled into them. LWJGL writes the commit into its jars, `META-INF/…/*.git`; imgui-java has submodules, and FreeType in `vendor`;
 3. put the text or the changed year into `NOTICES.txt`, then the line here.

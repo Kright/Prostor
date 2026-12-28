@@ -3,7 +3,7 @@ package me.kright.prostor.scene.gpu
 import me.kright.gametools.pga3d.Pga3dVector
 import me.kright.gametools.util.{CloseableScope, closeOnFailure}
 import me.kright.prostor.model.*
-import me.kright.prostor.scene.{ImageBudget, MaterialCoverage, MaterialFlag, MaterialRow, MaterialType, SceneMaterial, SceneMemory, SceneParameters, SceneSizes, given}
+import me.kright.prostor.scene.{ImageBudget, MaterialFlag, MaterialRow, MaterialType, MaterialVariant, SceneMaterial, SceneMemory, SceneParameters, SceneSizes, given}
 import me.kright.prostor.vulkan.*
 import me.kright.prostor.vulkan.struct.{GpuSampler, GpuStruct, GpuTexture, SampledTexture}
 
@@ -29,6 +29,9 @@ final class MaterialTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSiz
   /** for [[RecordChanges.scatter]] */
   val changes: ArraySeq[RecordChanges[?]] = rowChanges +: parameters.map(_.changes)
   val numbers: RangePool = new RangePool("scene/materials", limit = 1 << 20)
+
+  /** whether glass has a colour here, see [[MaterialVariant.Tinted]] */
+  val hasTints: Boolean = device.has(VulkanFeature.DualSourceBlend)
 
   val budget: ImageBudget = new ImageBudget(imageBytes)
   private val images = new SharedResources[SharedImage, SceneImage]
@@ -157,7 +160,7 @@ final class MaterialTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSiz
       normalMap = mapOf("normalMap", normalMap),
       surfaceMap = mapOf("surfaceMap", surfaceMap),
       emissionMap = mapOf("emissionMap", emissionMap),
-      through = if (MaterialCoverage.isThin(material)) MaterialRow.ofThin(material.diffuseTransmission, material.diffuseTransmissionColor) else MaterialRow.ofGlass(material.transmission))
+      through = if (MaterialVariant.of(material) == MaterialVariant.Thin) MaterialRow.ofThin(material.diffuseTransmission, material.diffuseTransmissionColor) else MaterialRow.ofGlass(material.transmission))
   }
 
 
@@ -171,7 +174,7 @@ final class MaterialTable(compiler: ShaderCompiler, sizes: SceneSizes = SceneSiz
       flag(MaterialFlag.NormalMap, material.normalMap != null) |
       flag(MaterialFlag.SurfaceMap, material.surfaceMap != null) |
       flag(MaterialFlag.EmissionMap, material.emissionMap != null) |
-      flag(MaterialFlag.Thin, MaterialCoverage.isThin(material)) |
+      flag(MaterialFlag.Thin, MaterialVariant.of(material) == MaterialVariant.Thin) |
       MaterialRow.specular(Math.round(material.specular * 255).toInt) |
       MaterialRow.diffuseRoughness(Math.round(material.diffuseRoughness * 255).toInt)
   }

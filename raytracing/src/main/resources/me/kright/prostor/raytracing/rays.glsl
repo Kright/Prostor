@@ -1,7 +1,7 @@
 // gives: const bool seesLights; vec3 mirroredLight(Surface s, SurfacePoint at, Reflector r, vec3 triangle, float roughness)
 // gives: vec3 raysMet(uvec2 reflections, Surface s, SurfacePoint at, Reflector r, vec3 triangle, float roughness, out float share); int raysSent
-// takes: brdf, environment, lighting, material_row, object_extra, places, position, ray_frame, ray_thing, sampling, scene_push, surface, surface_light, vertex_color
-// takes: vertex_position, vertex_surface
+// takes: brdf, environment, lighting, material_row, object_extra, places, position, ray_frame, ray_thing, sampling, scene_push, shown_side, surface, surface_light
+// takes: vertex_color, vertex_position, vertex_surface
 
 const bool seesLights = true;
 // by this pixel so far, for who counts them
@@ -94,7 +94,7 @@ bool isHole(RayFrame rays, int object, int thing, int triangle, vec2 inside) {
 RayHit rayHit(RayFrame rays, vec3 from, vec3 direction) {
   raysSent++;
   rayQueryEXT query;
-  rayQueryInitializeEXT(query, accelerationStructureEXT(rays.through), gl_RayFlagsNoneEXT, 0xff, from, 0.0, direction, rays.metres);
+  rayQueryInitializeEXT(query, accelerationStructureEXT(rays.through), gl_RayFlagsNoneEXT, rayMaskOf(shownSide), from, 0.0, direction, rays.metres);
   while (rayQueryProceedEXT(query)) {
     if (rayQueryGetIntersectionTypeEXT(query, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
         !isHole(rays, rayQueryGetIntersectionInstanceCustomIndexEXT(query, false),
@@ -164,7 +164,7 @@ vec3 rayLight(RayFrame rays, vec3 from, vec3 direction, float width, float sprea
     if (isGlass) {
       float opacity = isBlended(row) ? s.alpha : 1.0;
       light += weight * (opacity * nits * clear + air);
-      weight *= (1.0 - opacity * (1.0 - behind)) * clear;
+      weight *= (1.0 - opacity * (1.0 - behind * tintOf(s))) * clear;
       from = met.at.place + direction * met.lift;
       continue;
     }

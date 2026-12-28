@@ -1,5 +1,6 @@
 package me.kright.prostor.raytracing
 
+import me.kright.prostor.scene.cull.VersionMade
 import me.kright.prostor.scene.gpu.ScratchBuffer
 import me.kright.prostor.vulkan.struct.GpuUntypedAddress
 import me.kright.prostor.vulkan.{VulkanBuffer, VulkanCommandList, VulkanDevice, VulkanListWatcher}
@@ -9,13 +10,13 @@ import java.lang.foreign.{Arena, MemorySegment, ValueLayout}
 /** The address of a structure for each version of a mesh, by its number: here and, after [[send]], on the GPU. */
 private[raytracing] final class RayTable(using VulkanDevice) extends VulkanListWatcher, AutoCloseable {
   private var addresses: MemorySegment = MemorySegment.NULL
-  private val rows = new ScratchBuffer[RayBottomRow]("rays/bottoms")
+  private val rows = new ScratchBuffer[VersionMade]("rays/bottoms")
   private var size = 0
   /** rows from `firstDirty` until `dirtyEnd` differ from those on the GPU */
   private var firstDirty = 0
   private var dirtyEnd = 0
 
-  def buffer: VulkanBuffer[RayBottomRow] = rows.buffer
+  def buffer: VulkanBuffer[VersionMade] = rows.buffer
 
   def apply(version: Int): GpuUntypedAddress = GpuUntypedAddress(if (version < size) addresses.getAtIndex(ValueLayout.JAVA_LONG, version) else 0L)
 

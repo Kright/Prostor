@@ -30,9 +30,6 @@ object MaterialCoverage {
     case MaterialState.Marking(_) => Marking
   }
 
-  /** Lit by the light on its other side too. That is dear for the loop over lamps, so such things have shaders of their own; what is blended has none. */
-  def isThin(material: Material): Boolean = material.diffuseTransmission > 0 && of(material).isSolid
-
   /** whether cut-outs of both materials of a type let light through at the same places */
   def areHolesEqual(a: Material, b: Material): Boolean = {
     a.state == b.state && a.opacity == b.opacity && a.uv == b.uv && (a.baseColorMap eq b.baseColorMap)

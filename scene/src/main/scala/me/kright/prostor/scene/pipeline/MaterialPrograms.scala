@@ -34,10 +34,8 @@ private[scene] final class MaterialPrograms(materialType: MaterialType[?], envir
     val hasBarycentrics = device.has(VulkanFeature.Barycentrics)
     val rays = SceneGlsl.raysViewed(environment, lighting, if (materialType.isTraced) reflections else SkyReflections)
     val solid = switchable("view", viewedVertex)(SceneGlsl.view(materialType.surface, lighting, rays, hasBarycentrics, _))
-    LitPrograms(
-      opaque = solid,
-      thin = solid,
-      blended = wanted("view/over", viewedVertex(isSwitching = false), SceneGlsl.viewOver(materialType.surface, lighting, rays, hasBarycentrics)))
+    val over = wanted("view/over", viewedVertex(isSwitching = false), SceneGlsl.viewOver(materialType.surface, lighting, rays, hasBarycentrics))
+    LitPrograms(opaque = solid, thin = solid, blended = over, tinted = over)
   }
 
   /** for a [[ScenePick]] */
@@ -49,10 +47,12 @@ private[scene] final class MaterialPrograms(materialType: MaterialType[?], envir
     // the light of lenses is read here, which the depth is drawn without
     val vertex = surfaceVertex(lighting, _)
     val lit = SceneGlsl.lit(environment, lighting, reflections)
+    val blended = wanted(s"blended$suffix", vertex(false), SceneGlsl.blended(materialType.surface, lit))
     LitPrograms(
       opaque = switchable(s"opaque$suffix", vertex)(SceneGlsl.opaque(environment, materialType.surface, lit, _, isThin = false)),
       thin = switchable(s"thin$suffix", vertex)(SceneGlsl.opaque(environment, materialType.surface, lit, _, isThin = true)),
-      blended = wanted(s"blended$suffix", vertex(false), SceneGlsl.blended(materialType.surface, lit)))
+      blended = blended,
+      tinted = if (device.has(VulkanFeature.DualSourceBlend)) wanted(s"tinted$suffix", vertex(false), SceneGlsl.tinted(materialType.surface, lit)) else blended)
   }
 
   private def surfaceVertex(lighting: SceneLighting, isSwitching: Boolean): GlslPiece = SceneGlsl.surfaceVertex(materialType.movedPlace, lighting.lensGlsl, isSwitching)

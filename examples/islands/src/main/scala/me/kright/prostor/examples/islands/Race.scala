@@ -2,6 +2,7 @@ package me.kright.prostor.examples.islands
 
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.model.Placement
+import me.kright.prostor.nature.Noise
 
 import scala.collection.immutable.ArraySeq
 
@@ -53,10 +54,20 @@ final class Race(ground: Archipelago) {
 
   def next: Option[Ring] = rings.lift(passed)
 
-  /** goes on from another place */
-  def fly(from: Placement): Unit = {
-    flight = new Flight(from, speed = 70)
+  /** goes on from another place
+   *
+   * @param speed m/s */
+  def fly(from: Placement, speed: Double = 70): Unit = {
+    flight = new Flight(from, speed, ground)
     isCrashed = false
+  }
+
+  /** goes on from the beginning of the strip, on its wheels */
+  def stand(runway: Runway): Unit = {
+    val place = runway.point(along = 25 - runway.length / 2, aside = 0, up = 1.2)
+    fly(Placement.at(place.x, place.y, place.z, runway.yaw, pitch = PlaneShape.standing), speed = 0)
+    // the legs go in
+    for (_ <- 0 until 480) flight.step(Stick.rest.copy(brake = 1), dt = 1.0 / 120)
   }
 
   def beginAnew(): Unit = {
@@ -76,7 +87,7 @@ final class Race(ground: Archipelago) {
       passed += 1
       outOfTurnAt = Double.NegativeInfinity
     } else if (flown > passed) outOfTurnAt = seconds
-    isCrashed = flight.position.y < ground.surface(flight.position.x, flight.position.z) + 1.2
+    isCrashed = flight.gear.nn.isBroken
   }
 
   /** along the flight at its start, and up by as much as the nose has to be over the way for the plane to stay at its height */
@@ -88,7 +99,7 @@ final class Race(ground: Archipelago) {
     case None => Pga3dVector(flight.velocity.x, 25, flight.velocity.z).normalizedByNorm
   }
 
-  private def newFlight: Flight = new Flight(start, speed = 70)
+  private def newFlight: Flight = new Flight(start, speed = 70, ground)
 }
 
 

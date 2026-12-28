@@ -90,10 +90,10 @@ new VulkanDevice(instance, needs = VulkanNeeds(), on = null, …)  // null: the 
 VulkanNeeds(features = Set.empty, without = Set.empty, extensions = ArraySeq.empty, textures = 16 * 1024, …, pipelineFolder = null)
 device.has(feature): Boolean
 ```
-- **A `VulkanFeature` is on where the device has it.** `has` tells, `needs.features` refuses devices without it, `needs.without` hides it, to test the substitute. Refused by name where they lack:
-  `DrawIndirectFirstInstance` (all of `drawIndirect`), `DepthClamp`, `DepthResolveMinMax`, `TextureCompressionBc`, `Swapchain`, `RayQuery`, `Barycentrics`.
+- **A `VulkanFeature` is on where the device has it.** `has` tells, `needs.features` refuses devices without it, `needs.without` hides it, for tests. Refused by name where they lack:
+  `DrawIndirectFirstInstance` (all of `drawIndirect`), `DepthClamp`, `DepthResolveMinMax`, `DualSourceBlend`, `TextureCompressionBc`, `Swapchain`, `RayQuery`, `Barycentrics`.
 - **Errors** name the object by its label, a path like `models/house/walls`, and say what to do. What validation says is thrown by the submit after the call.
-- **What does not fit into the card** lies in the memory of the computer, slowly: `device.allocator.strayedBytes`. What fits nowhere is a `VulkanException`.
+- **What does not fit into the card** lies in memory of the computer, slowly: `device.allocator.strayedBytes`. What fits nowhere: `VulkanException`.
 - **`pipelineFolder`**: a file there, one for a card and a driver, keeps compiled shaders for the next start: `device.pipelineCache.save()`, `close()`.
 - **`Core` with an old layer**, 1.3.275 of Ubuntu 24.04, finds less: `instance.lessValidation` says so, else null. `GpuAssisted` is refused.
 - **Trap: instances or devices that come and go on several threads** kill the loader of Vulkan.
@@ -108,22 +108,23 @@ device.has(feature): Boolean
 
 ```scala signatures
 queue.run(label)(body): VulkanTicket                   // record and submit; `list.scope(label) { … }` groups passes in the times
-queue.record(label)(body): VulkanCommandList           // to be submitted once, or closed
-queue.submit(lists: VulkanCommandList*): VulkanTicket  // the uploads so far, then the lists in this order
+queue.record(label)(body): VulkanCommandList           // submit or close it
+queue.submit(lists: VulkanCommandList*): VulkanTicket  // the uploads so far, then the lists
 queue.flush(): VulkanTicket                            // the uploads alone
 ticket.isDone; ticket.await()                          // throws after 10 s, 60 on llvmpipe
-uploads.write(to: VulkanSlice[T])(element: Int => T)   // `buffer.all`, `buffer.slice(first, count)`; indices too, also as an ArraySeq
-uploads.writeImage(to, mip = 0, layer = 0)(fillBytes)  // rows from the top without gaps, `image.levelBytes(mip)`
-uploads.awaitRoom(bytes)(write)                        // around large writes of a loader: 16 MB a submit
-list.write(value): GpuAddress[T]; list.write(count)(element)  // memory of this list alone: constants of a pass, instances of a frame
+uploads.write(to: VulkanSlice[T])(element: Int => T)   // `buffer.all`, `buffer.slice(first, count)`; indices too
+uploads.writeImage(to, mip = 0, layer = 0)(fillBytes)  // rows without gaps, `image.levelBytes(mip)`
+uploads.fillPart(to, x, y, width, height, mip = 0, layer = 0)(body)  // a rectangle alone, from `write.offset` on
+uploads.awaitRoom(bytes)(write)                        // around large writes: 16 MB a submit
+list.write(value): GpuAddress[T]; list.write(count)(element)  // memory of this list alone: constants, instances of a frame
 list.read(from, to: VulkanReadback)                    // `readback.await()`; `ready` never waits, null until done
 lifetimes.closeLater(resource)                         // the rule of closing for what is yours
 ```
-- **Trap: do not keep a submitted list**, it is used again. Keep the ticket.
+- **Trap: a submitted list** is used again: keep the ticket.
 - **A body that throws drops its list.** Who must know calls `list.watch(this)`; lists that count on one another: a `VulkanListOrder`.
 - **`device.close()` throws the resources left open**, with the stacks of their making. `lifetimes.oldest` names a list neither submitted nor closed: it holds all closed after it.
 - **Nothing is allocated in a warm frame.** So a method that takes the value of a `push` or a `write` is `inline`, passes and states are `val`s, a loop is `FastRange(n)` or `cfor`.
-- Ask for `buffer.mapped` each time: one kept after the close reads what lies there now.
+- Ask for `buffer.mapped` each time: after a close a kept one still reads.
 
 ## Buffers, images, textures
 ```scala signatures

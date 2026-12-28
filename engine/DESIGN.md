@@ -287,7 +287,7 @@ while (app.nextFrame()) {
   7, pose)` moves one. **`app.build("tower", places)(Tower.model)`** does the same with a `Model` that a program makes or changes, on the thread that loads: the memory
   is given and freed, LODs and mips are made. So it is the place for `GltfReader.read(file).withMaterials(…)`, and for taking the triangles that
   physics needs: later they are gone.
-- **`car.root` is a node of the scene from the first moment**, so a game places, hides and moves it without asking. What the model brings is there when `car.isLoaded`,
+- **`car.root` is a node of the scene from the first moment**, so a game places, hides and moves it without asking. What the model brings is there when `car.isLoaded`, with rays once they can meet all of it, a few frames later,
   from one `nextFrame` on and never in the middle of a turn: `car.node(path)`, null before, `car.turn(path, yaw, forwards, clockwise)` for wheels and a steering wheel, `car.turn(path, rotor)` for all else, which do nothing before, `car.model` with its materials and its box, `car.notes`, what was ignored in the file:
   look there first if it is drawn wrong. `scene.emit` too needs something that shines, so it is for a model that is there.
 - **In its place stands a magenta box**, a metre high, on the ground, for what is missing must be seen: the colour of what is wrong here, as NaN is in a picture. It

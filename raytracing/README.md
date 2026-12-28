@@ -19,7 +19,7 @@ A type of your own says it itself, `MaterialType(…, isTraced = true)`. A `Mirr
 | `hasGlass` | whether rays meet panes; without it a car in a mirror has no windows |
 | `metres` | of the world around the viewpoint that is reflected; farther is the sky. For memory, not for speed |
 | `mostRoughness`, `leastShare` | rougher than this, or adding less than this share of what is mirrored: the sky |
-| `trianglesAFrame` | triangles of structures built in one frame: what waits is seen in another version, or not yet |
+| `trianglesAFrame` | triangles of structures built in one frame: until its next version has one a thing is drawn in that it has |
 
 ## Without an app
 ```scala
@@ -27,7 +27,7 @@ val scene = scope(new Scene(glsl, daylight, HdrPicture.formats(), new LodByError
 val rays = scope(new SceneRays(glsl, scene))
 scene.add(scene.load(Model(TestShapes.sphere(rings = 32), RayMaterial(Material("paint", roughness = 0.1)))), at(0, 0, 5))
 frames.frame { list =>
-  val seen = scene.select(list, viewpoint)
+  val seen = scene.select(list, viewpoint)             // reads `rays.settings`
   rays.follow(list, seen)                              // not called: this frame has none
   scene.mirrors.draw(list, seen, picture)()
   val draws = scene.prepass(list, seen, picture)
@@ -50,8 +50,8 @@ frames.frame { list =>
 }
 ```
 Places in the structure are from `viewpoint.origin`. An instance gives the number of the object as its custom index and, as its offset, what `RayThing.glsl` takes apart: the version that was met, its indices, whether
-it is a cut-out or glass. **Cut-outs are not opaque**: a query that does not look at candidates goes through them, or takes them whole with `gl_RayFlagsOpaqueEXT`.
-On a device without ray queries `follow` gives 0, `refusal` says why, and nothing is made or recorded.
+it is a cut-out or glass. **Ask with the mask 1**: in the middle of a switch both versions of a thing are there, and bit 1 is of one of them. **Cut-outs are not opaque**: a query that does not look at candidates goes through them, or takes them whole with `gl_RayFlagsOpaqueEXT`.
+At the start `follow` gives 0 until the first structures are there; on a device without ray queries always, and then `refusal` says why, and nothing is made or recorded.
 
 ## What it costs
 RTX 4080, three displays of 2560×1440, 4 samples; added to the frame, ms, one ray:
@@ -66,6 +66,9 @@ It is by pixels, some 1.4 to 2 ns each, and 0.15 ms for the structure: a wet roa
 **The first start takes longer**: shaders of a traced type take the driver 1.5 to 1.9 s each, plain ones 0.4 to 0.5; made once, when a model or a switch of `rays` needs them (`compiling`, `engine/README.md`, 3).
 
 ## What to know
+- **A ray meets each thing in the version that is drawn**: while rays run, `select` takes only versions that have a structure, for displays and shadows too. A new version is thus drawn some frames later than without rays; within `metres` alone.
+- **When all is there**: `rays.pending == 0`, for a picture that is kept or measured: shadows and reflections are then those of the versions that stay. The card tells of what it lacks two or three frames later, so ask that long after the start, a jump of the eye or an `add`. After a start marked surfaces mirror the sky for some frames, until all around is built.
+  What `app.load` brings is seen, and `isLoaded`, once rays can meet it, for a car of 200 meshes 12 frames later. What `scene.add` brings is seen at once, and in reflections some frames later.
 - `app.view = SceneView.Rays` shows where they go and how many, `RayLight` what they bring: a surface that is large in the first and black in the second is not worth its mark.
 - Mark what is polished: rougher than 0.4 the sky is shown, for a ray is sharp and a dull surface is not.
 - **A ray sees the standard `Material` that stands beside a `MaterialType` of yours, not its GLSL**: give it colour, maps and roughness that are near, for a detail that only your GLSL lays over it the mean of its colour in `baseColor`.

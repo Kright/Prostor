@@ -3,7 +3,7 @@ package me.kright.prostor.scene.cull
 import me.kright.gametools.mathutil.FastRange
 import me.kright.gametools.util.CloseableScope
 import me.kright.prostor.view.{HdrPicture, ViewGroup, Viewpoint}
-import me.kright.prostor.scene.{CullView, LodRule, SceneDraws, SceneSelection, given}
+import me.kright.prostor.scene.{CullView, LodRule, ReadyVersions, SceneDraws, SceneSelection, given}
 import me.kright.prostor.scene.gpu.{ListOwnedPool, SceneTables}
 import me.kright.prostor.vulkan.struct.GpuAddress
 import me.kright.prostor.vulkan.*
@@ -33,6 +33,16 @@ private[scene] final class SceneCuller(tables: SceneTables, rule: LodRule[?], co
 
   def cullsMeshlets_=(value: Boolean): Unit = if (hasMeshlets) culledByPieces = value
 
+  private var ofReady: ReadyVersions | Null = null
+
+  /** null: any version may be drawn */
+  def ready: ReadyVersions | Null = ofReady
+
+  def ready_=(value: ReadyVersions | Null): Unit = {
+    if (value != null) versions.prepareReady()
+    ofReady = value
+  }
+
   /** Before the first [[select]] that finds a mesh of so many pieces that it goes by them, on any thread. What is there takes no time, and a scene without meshlets needs nothing. */
   def prepareMeshlets(): Unit = if (hasMeshlets && meshlets == null) scope.synchronized {
     if (meshlets == null) meshlets = scope(new MeshletPasses(compiler, starts))
@@ -45,7 +55,16 @@ private[scene] final class SceneCuller(tables: SceneTables, rule: LodRule[?], co
     tables.update(list, isFrame)
     val seen = selections.take(list)
     seen.begin(list, viewpoint, cullsMeshlets)
-    if (seen.objectCount > 0) versions.record(list, seen)
+    if (seen.objectCount > 0) {
+      val ready = ofReady
+      val ofFrame = if (ready == null) GpuAddress[ReadyVersionsFrame](0) else ready.prepare(list, seen, isFrame)
+      if (ready == null || ofFrame.bits == 0) versions.record(list, seen)
+      else {
+        versions.recordReady(list, seen, ready, ofFrame)
+        if (isFrame) ready.heard(list)
+      }
+      if (ready != null && isFrame && !ready.changed.isEmpty) tables.objects.changeVersions(ready.changed, viewpoint.position, ready.metres)
+    }
     seen
   }
 

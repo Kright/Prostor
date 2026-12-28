@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Makes anew what git holds in acoustics/linux and acoustics/windows: Steam Audio without the closed parts of Intel and without MySOFA, changed by tools/acoustics-natives.patch,
+# and the licences of all that is in it. Only a new Steam Audio or another way to build it asks for this. It needs docker and git and takes three minutes. Why it is so: acoustics/DESIGN.md.
+# Other bytes than before are another library: test it, give PhononLibrary.build a new number and PhononNativesSuite the sums that are printed here.
+set -euo pipefail
+
+# in braces it is read as a whole: this file too may be edited while it runs
+{
+tag=v4.8.1
+commit=0da18255cca520771f363ee01f100572b39a308e
+# those that core/build/dependencies.json of that commit names
+flatbuffers=6df40a2471737b27271bdd9b900ab5f3aec746c7
+pffft=e0bf595c98ded55cc457a371c1b29c8cab552628
+# as tools/ktx-natives: an old glibc, and MinGW
+almalinux=almalinux:8@sha256:4a87d2615a770506e204c27d6248ac97f4df67f4e41e2e9c47c81f0ed0be98cb
+debian=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$root/target/acoustics-natives
+source=$work/source
+
+fetch() { # <folder> <repository of GitHub> <commit> [<pattern of what is needed>...]
+  local folder=$source/$1
+  git init -q "$folder"
+  git -C "$folder" remote add origin "https://github.com/$2.git"
+  git -C "$folder" config remote.origin.promisor true
+  git -C "$folder" config remote.origin.partialclonefilter blob:none
+  if [[ $# -gt 3 ]]; then git -C "$folder" sparse-checkout set --no-cone "${@:4}"; fi
+  git -C "$folder" fetch -q --depth 1 --filter=blob:none origin "$3"
+  git -C "$folder" -c advice.detachedHead=false checkout -q "$3"
+  [[ $(git -C "$folder" rev-parse HEAD) == "$3" ]] || { echo "acoustics-natives: $2 is another commit than $3" >&2; exit 1; }
+}
+
+# These run in a container, which sees the source read-only and gives /out back as a tar: nothing of it, and no file of root, stays here.
+
+compile() { # <linux or windows> <compiler of C> <nm> <option of CMake>...
+  cp -r /source /work
+  local deps=/work/steam-audio/core/deps system=$1-x64 options=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+  one() { # <folder> <target> <option>...
+    cmake -S "/work/$1" -B "/build/$1" "${options[@]}" "${@:3}"
+    cmake --build "/build/$1" --target "$2" -j "$(nproc)"
+  }
+  # a program of this machine, and headers
+  CFLAGS= CXXFLAGS=-w one flatbuffers flatc -DFLATBUFFERS_BUILD_TESTS=OFF -DFLATBUFFERS_BUILD_FLATLIB=OFF -DFLATBUFFERS_BUILD_FLATHASH=OFF
+  mkdir -p "$deps"/flatbuffers/bin/linux-x64 "$deps"/pffft/{include,lib/$system/release}
+  cp -r /work/flatbuffers/include "$deps/flatbuffers/"
+  cp /build/flatbuffers/flatc "$deps/flatbuffers/bin/linux-x64/"
+
+  options+=("${@:4}" -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
+  one pffft PFFFT -DPFFFT_USE_TYPE_DOUBLE=OFF -DPFFFT_USE_FFTPACK=OFF -DPFFFT_USE_BENCH_GREEN=OFF -DPFFFT_USE_BENCH_KISS=OFF -DPFFFT_USE_BENCH_POCKET=OFF
+  cp /work/pffft/pffft.h "$deps/pffft/include/"
+  cp /build/pffft/libpffft.a "$deps/pffft/lib/$system/release/"
+  one steam-audio/core phonon -DSTEAMAUDIO_ENABLE_{IPP,MKL,EMBREE,FFTS,RADEONRAYS,TRUEAUDIONEXT}=OFF -DSTEAMAUDIO_BUILD_{TESTS,BENCHMARKS,SAMPLES,ITESTS,DOCS}=OFF
+  mkdir -p /out/texts
+  # by the dependencies that the compiler has written, headers too: what the list of licences has to cover
+  find /build/{pffft,steam-audio} -name '*.d' -exec cat {} + | tr ' ' '\n' | grep -o '^/work/[^ \\:]*' | xargs realpath -q --relative-to=/work |
+    sed 's:^steam-audio/core/deps/:deps/:' | sort -u >/out/texts/sources.txt
+  layouts "$2" "$3"
+}
+
+# What our calls take for granted of phonon.h, as this compiler sees it: nothing that is compiled for Windows runs here, but the numbers are read from the object as symbols.
+layouts() { # <compiler of C> <nm>
+  {
+    echo '#include <stddef.h>'
+    echo '#include <phonon.h>'
+    echo '#include <prostor_flight.h>'
+    echo '#include <prostor_shadow.h>'
+    echo '#define NUMBER(name, value) __asm__ volatile(".globl " #name "\n.set " #name ", %c0" :: "i"((long long) (value)));'
+    echo 'void numbers(void) {'
+    local struct field
+    while read -r struct field; do
+      echo "NUMBER(${struct}__size, sizeof($struct))"
+      for field in $field; do echo "NUMBER(${struct}__$field, offsetof($struct, $field))"; done
+    done <<'STRUCTS'
+IPLContextSettings version logCallback allocateCallback freeCallback simdLevel flags
+IPLAudioSettings samplingRate frameSize
+IPLHRTFSettings type sofaFileName sofaData sofaDataSize volume normType
+IPLAudioBuffer numChannels numSamples data
+IPLBinauralEffectSettings hrtf
+IPLBinauralEffectParams direction interpolation spatialBlend hrtf peakDelays
+IPLCoordinateSpace3 right up ahead origin
+IPLSceneSettings type closestHitCallback anyHitCallback batchedClosestHitCallback batchedAnyHitCallback userData embreeDevice radeonRaysDevice
+IPLMaterial absorption scattering transmission
+IPLStaticMeshSettings numVertices numTriangles numMaterials vertices triangles materialIndices materials
+IPLShadow listener source placed seen transmission mesh
+IPLFlight share energy place squares
+IPLSimulationSettings flags sceneType reflectionType maxNumOcclusionSamples maxNumRays numDiffuseSamples maxDuration maxOrder maxNumSources numThreads rayBatchSize numVisSamples samplingRate frameSize openCLDevice radeonRaysDevice tanDevice
+IPLSimulationSharedInputs listener numRays numBounces duration order irradianceMinDistance pathingVisCallback pathingUserData
+IPLSourceSettings flags
+IPLDistanceAttenuationModel type minDistance callback userData dirty
+IPLAirAbsorptionModel type coefficients callback userData dirty
+IPLDirectivity dipoleWeight dipolePower callback userData
+IPLSphere center radius
+IPLBakedDataIdentifier type variation endpointInfluence
+IPLSimulationInputs flags directFlags source distanceAttenuationModel airAbsorptionModel directivity occlusionType occlusionRadius numOcclusionSamples reverbScale hybridReverbTransitionTime hybridReverbOverlapPercent baked bakedDataIdentifier pathingProbes visRadius visThreshold visRange pathingOrder enableValidation findAlternatePaths numTransmissionRays deviationModel
+IPLReflectionEffectSettings type irSize numChannels
+IPLReflectionEffectParams type ir reverbTimes eq delay numChannels irSize tanDevice tanSlot
+IPLDirectEffectParams flags transmissionType distanceAttenuation airAbsorption directivity occlusion transmission
+IPLPathEffectParams eqCoeffs shCoeffs order binaural hrtf listener normalizeEQ
+IPLSimulationOutputs direct reflections pathing
+STRUCTS
+    for field in STEAMAUDIO_VERSION IPL_SIMDLEVEL_AVX2 IPL_HRTFTYPE_DEFAULT IPL_HRTFNORMTYPE_NONE IPL_HRTFINTERPOLATION_NEAREST IPL_HRTFINTERPOLATION_BILINEAR IPL_STATUS_SUCCESS \
+      IPL_SCENETYPE_DEFAULT IPL_SIMULATIONFLAGS_REFLECTIONS IPL_REFLECTIONEFFECTTYPE_CONVOLUTION IPL_DISTANCEATTENUATIONTYPE_DEFAULT IPL_AIRABSORPTIONTYPE_DEFAULT; do
+      echo "NUMBER(value__$field, $field)"
+    done
+    echo '}'
+  } >/build/layouts.c
+  "$1" -c -o /build/layouts.o -I/work/steam-audio/core/src/core -I/build/steam-audio/core/src/core /build/layouts.c
+  local value name
+  "$2" /build/layouts.o | grep -i ' a .*__' >/build/layouts.txt
+  while read -r value _ name; do echo "${name/__/.} $((16#$value))"; done </build/layouts.txt | LC_ALL=C sort >/out/layouts.txt
+}
+
+linux() {
+  dnf -q -y install epel-release
+  dnf -q -y install gcc-toolset-14-gcc-c++ make cmake
+  . /opt/rh/gcc-toolset-14/enable
+  # as tools/ktx-natives: calls that are fortified ask for a newer glibc
+  export CFLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -march=x86-64-v2" CXXFLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -march=x86-64-v2"
+  compile linux gcc nm
+  strip -o /out/libphonon.so /build/steam-audio/core/src/core/libphonon.so
+  cp /usr/share/licenses/libgcc/{COPYING3,COPYING.RUNTIME} /out/texts/
+  { grep PRETTY_NAME /etc/os-release; rpm -q gcc-toolset-14-{gcc-c++,binutils,libstdc++-devel} glibc cmake; } >/out/texts/compilers.txt
+}
+
+windows() {
+  apt-get -qq update
+  DEBIAN_FRONTEND=noninteractive apt-get -qq install --no-install-recommends g++ g++-mingw-w64-ucrt64 cmake make >/dev/null
+  local tools=x86_64-w64-mingw32ucrt
+  # the source names it as disks of Windows do
+  mkdir -p /headers
+  echo '#include <windows.h>' >/headers/Windows.h
+  # GCC keeps the stack of Windows at 16 bytes and moves 32 as if it were at 32: a crash, unless the assembler writes the moves that ask for nothing
+  export CFLAGS="-march=x86-64-v2 -I/headers -Wa,-muse-unaligned-vector-move" CXXFLAGS="-march=x86-64-v2 -I/headers -Wa,-muse-unaligned-vector-move"
+  compile windows $tools-gcc $tools-nm -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$tools-gcc -DCMAKE_CXX_COMPILER=$tools-g++ -DCMAKE_RC_COMPILER=$tools-windres \
+    -DCMAKE_SHARED_LINKER_FLAGS="-static -s -Wl,--no-insert-timestamp"
+  cp "$(find /build/steam-audio -name '*phonon.dll')" /out/phonon.dll
+  cp /usr/share/doc/mingw-w64-ucrt64-dev/copyright /out/texts/mingw-w64.txt
+  cp /usr/share/doc/gcc-mingw-w64-base/copyright /out/texts/gcc.txt
+  { grep PRETTY_NAME /etc/os-release; dpkg-query -W g++-mingw-w64-ucrt64 binutils-mingw-w64-ucrt64 mingw-w64-ucrt64-dev cmake; } >/out/texts/compilers.txt
+}
+
+build() { # <system> <image> <name of the library>
+  local out=$work/$1 log=$work/$1.log
+  rm -rf "$out"
+  mkdir -p "$out/build" "$out/jar/$1/x64/me/kright/prostor/acoustics" "$out/jar/META-INF/licenses/prostor-acoustics-natives-$1"
+  docker run --rm --cpu-shares 256 -v "$source:/source:ro" "$2" bash -c "set -euo pipefail; exec 3>&1 >&2; $(declare -f compile layouts "$1"); $1; tar -c -C /out . >&3" 2>"$log" | tar -x -C "$out/build" ||
+    { tail -n 30 "$log"; echo "acoustics-natives: no library for $1, see $log"; return 1; } >&2
+
+  local library=$out/jar/$1/x64/me/kright/prostor/acoustics/$3 texts=$out/jar/META-INF/licenses/prostor-acoustics-natives-$1 steam=$source/steam-audio
+  install -m 644 "$out/build/$3" "$library"
+  cp "$out"/build/texts/* "$texts/"
+  cp "$steam/LICENSE.md" "$texts/Apache-2.0.txt"
+  cp "$source/pffft/LICENSE.txt" "$texts/pffft.txt"
+  sed -n '/^## CIPIC HRTF Database/,/^## Google/p' "$steam/core/THIRDPARTY.md" | sed '$d' >"$texts/cipic.txt"
+  local text
+  for text in "$texts"/*; do [[ -s $text ]] || { echo "acoustics-natives: $text is empty" >&2; return 1; }; done
+  sha256sum "$library"
+}
+
+mkdir -p "$work"
+rm -rf "$source"
+fetch steam-audio ValveSoftware/steam-audio $commit /LICENSE.md /core/CMakeLists.txt /core/THIRDPARTY.md /core/build /core/git /core/src/core
+fetch flatbuffers google/flatbuffers $flatbuffers
+fetch pffft marton78/pffft $pffft
+[[ ${1:-} == fetch ]] && exit
+git -C "$source/steam-audio" apply "$root/tools/acoustics-natives.patch"
+build linux $almalinux libphonon.so & linux=$!
+build windows $debian phonon.dll & windows=$!
+wait $linux
+wait $windows
+cmp "$work/linux/build/layouts.txt" "$work/windows/build/layouts.txt"
+# both or none
+install -D -m 644 "$work/linux/build/layouts.txt" "$root/acoustics/src/test/resources/me/kright/prostor/acoustics/layouts.txt"
+for system in linux windows; do
+  resources=$root/acoustics/$system/src/main/resources
+  rm -rf "$resources"
+  mkdir -p "$resources"
+  cp -r "$work/$system/jar/." "$resources/"
+done
+exit
+}

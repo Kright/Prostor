@@ -3,7 +3,8 @@ package me.kright.prostor.scene
 import me.kright.gametools.pga3d.{Pga3dRotor, Pga3dTranslator, Pga3dVector}
 import me.kright.prostor.view.*
 import me.kright.prostor.model.*
-import me.kright.prostor.vulkan.VulkanDevice
+import me.kright.prostor.vulkan.VulkanTestData.withScope
+import me.kright.prostor.vulkan.{VulkanDevice, VulkanFeature, VulkanNeeds}
 
 import scala.collection.immutable.ArraySeq
 
@@ -77,6 +78,101 @@ class BlendedSuite extends MaterialSuite {
       }
       assert(Math.abs(through(0, 0.6) - through(0) * through(0.6)) < 2e-3)
       assert(Math.abs(middle(draws, far, draws.thing(wall, pane.copy(baseColor = LinearColor(0.2, 0.2, 0.2)), ahead(10))).g / glow - 0.2 * through(0)) < 2e-3)
+    }
+  }
+
+  /** cd/m² of three walls side by side: a white one, one of a colour, a black one */
+  private val behindColors = ArraySeq(LinearColor.white, LinearColor(0.3, 0.8, 0.05), LinearColor.black)
+
+  /** the light of [[behindColors]] through things, the nearest last */
+  private def seenThrough(draws: PlainDraws, samples: Int, over: PlainThing*)(using VulkanDevice): ArraySeq[Radiance] = {
+    val behind = behindColors.zipWithIndex.map((color, i) => draws.thing(TestShapes.wall(2), glowing("behind", color = color), ahead(20, x = 2.0 * (1 - i))))
+    val seen = drawn(draws, cameraOf(96, 32, fovY = 0.1), 96, 32, samples, (behind ++ over)*)
+    ArraySeq(16, 48, 80).map(seen.nits(_, 16))
+  }
+
+  private def requireShares(found: Radiance, expected: Radiance, what: String): Unit = {
+    for ((a, b) <- ArraySeq(found.r -> expected.r, found.g -> expected.g, found.b -> expected.b)) assert(Math.abs(a - b) < 2e-3 * glow, s"$what: $found, not $expected")
+  }
+
+  private val amber = LinearColor(0.9, 0.35, 0.02)
+  private val bronze = LinearColor(0.6, 0.45, 0.3)
+
+  for (samples <- ArraySeq(1, 4)) {
+    deviceTest(s"glass of a colour lets each channel of what is behind it through by its own share, metallic and by its opacity, from both sides, $samples samples a pixel") {
+      if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+      withDraws(dark) { draws =>
+        for {
+          opacity <- ArraySeq(1.0, 0.6)
+          transmission <- ArraySeq(1.0, 0.5)
+          metallic <- ArraySeq(0.0, 0.5)
+          angle <- ArraySeq(0.0, 0.9, Math.PI)
+          color <- ArraySeq(amber, bronze)
+        } {
+          def through(tint: LinearColor, t: Double, m: Double): ArraySeq[Radiance] =
+            seenThrough(draws, samples, draws.thing(TestShapes.wall(12), pane.copy(baseColor = tint, transmission = t, metallic = m), turned(angle, distance = 10)))
+
+          val notReflected = through(LinearColor.white, 1, 0)(0).g / glow
+          val glass = pane.copy(state = MaterialState.Blended, baseColor = color, opacity = opacity, transmission = transmission, metallic = metallic)
+          val seen = seenThrough(draws, samples, draws.thing(TestShapes.wall(12), glass, turned(angle, distance = 10)))
+          def share(of: Double): Double = glow * (1 - opacity * (1 - notReflected * transmission * (1 - metallic) * of))
+          for ((found, behind) <- seen.lazyZip(behindColors)) {
+            requireShares(found, Radiance(behind.r * share(color.r), behind.g * share(color.g), behind.b * share(color.b)), s"$glass, $angle rad, before $behind")
+          }
+        }
+      }
+    }
+
+    deviceTest(s"a pane over a pane multiplies, whichever of them is grey, $samples samples a pixel") {
+      if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+      withDraws(dark) { draws =>
+        def through(tints: LinearColor*): Radiance =
+          seenThrough(draws, samples, tints.zipWithIndex.map((tint, i) => draws.thing(TestShapes.wall(12), pane.copy(baseColor = tint), ahead(12.0 - 2 * i)))*)(0)
+
+        val clear = through(LinearColor.white).g / glow
+        val grey = LinearColor(0.4, 0.4, 0.4)
+        for ((far, near) <- ArraySeq(amber -> bronze, bronze -> amber, amber -> grey, grey -> amber, grey -> grey)) {
+          val share = glow * clear * clear
+          requireShares(through(far, near), Radiance(far.r * near.r * share, far.g * near.g * share, far.b * near.b * share), s"$near over $far")
+        }
+      }
+    }
+  }
+
+  deviceTest("the colour of a map and of a type of one's own colours what is behind glass, a grey map as a grey pane") {
+    if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+    withDraws(dark, TestTypes.stained) { draws =>
+      def through(material: Material): Radiance = seenThrough(draws, 4, draws.thing(TestShapes.wall(12), material, ahead(10)))(0)
+
+      val clear = through(pane).g
+      val mapped = pane.copy(baseColorMap = TestShapes.plain("green", 60, 200, 90, srgb = true))
+      requireShares(through(mapped), Radiance(TestShapes.linear(60) * clear, TestShapes.linear(200) * clear, TestShapes.linear(90) * clear), "a map")
+      val half = TestShapes.linear(188)
+      requireShares(through(pane.copy(baseColorMap = TestShapes.plain("grey", 188, 188, 188, srgb = true))), through(pane.copy(baseColor = LinearColor(half, half, half))), "a grey map")
+      requireShares(through(pane.copy(baseColor = amber, slot = TestTypes.stainedSlot)), Radiance(0.25 * clear, 0.5 * clear, clear), "a type of one's own")
+      requireShares(through(pane.copy(baseColor = LinearColor.black, baseColorMap = mapped.baseColorMap)), black, "black")
+    }
+  }
+
+  deviceTest("without `dualSrcBlend` glass of a colour lets through its mean, and a grey pane is on every device what it is there, bit for bit") {
+    withScope { scope =>
+      val lacking = scope(new VulkanDevice(device.physical.instance, VulkanNeeds(without = Set(VulkanFeature.DualSourceBlend)), device.physical))
+
+      def picture(material: Material)(using VulkanDevice): HdrTestPixels = withDraws(dark) { draws =>
+        val far = draws.thing(TestShapes.wall(8), glowing("far", color = LinearColor(1, 0.5, 0.2)), ahead(20))
+        drawn(draws, cameraOf(64, 64), 64, 64, samples = 4, far, draws.thing(TestShapes.sphere(rings = 24), material, ahead(8)))
+      }
+
+      for (grey <- ArraySeq(1.0, 0.75, 0.1)) {
+        val glass = pane.copy(baseColor = LinearColor(grey, grey, grey))
+        val (here, there) = (picture(glass), picture(glass)(using lacking))
+        assert(here.all.forall((x, y) => (0 until 3).forall(channel => here.texel(x, y, channel) == there.texel(x, y, channel))), s"$grey")
+      }
+      val (colored, mean) = (picture(pane.copy(baseColor = amber))(using lacking).nits(32, 32), (amber.r + amber.g + amber.b) / 3)
+      requireSame(colored, picture(pane.copy(baseColor = LinearColor(mean, mean, mean))).nits(32, 32))
+
+      withDraws(dark)(draws => assert(draws.tables.materials.add(pane.copy(baseColor = amber)).note.nn ==
+        "material 'pane' lets each channel through by the mean of its colour: the card has no `dualSrcBlend`"))(using lacking)
     }
   }
 

@@ -2,12 +2,16 @@ package me.kright.prostor.examples.islands
 
 import imgui.ImGui
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint, Pga3dVector}
+import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.engine.*
+import me.kright.prostor.examples.sounds.DemoSound
+import me.kright.prostor.nature.Noise
 import me.kright.prostor.view.{Radiance, SeenPixel}
 import me.kright.prostor.glfw.{GlfwException, GlfwTestInput, GlfwTestWindow}
 import me.kright.prostor.model.Placement
 import me.kright.prostor.monitors.WindowSpread
 import me.kright.prostor.sky.Clouds
+import me.kright.prostor.sound.{SoundDevice, SoundWorld}
 import me.kright.prostor.vulkan.VulkanValidation
 import org.lwjgl.glfw.GLFW.*
 
@@ -73,9 +77,23 @@ class IslandsSuite extends ExampleTests {
     assert(Math.abs(seen(66).seconds - seen(57).seconds - 9 * 2 / 60.0) < 1e-6)
   }
 
+  cardTest("islands: the plane is heard, and the menu has a row for the sound") { card =>
+    val sky = IslandsGame.sky()
+    val smoke = IslandsGame.smoke(sky)
+    Using.Manager { use =>
+      val app = use(new ProstorApp("test", 1280, 720, new HeadlessRun(frames = 60, script = (frame, input) => input.keys.set(GLFW_KEY_TAB, isDown = frame == 20)), environment = smoke, types = IslandsGame.types,
+        startWith = _.nearest(IslandsGame.settings), panels = true, inspector = true, validation = VulkanValidation.Core, card = sameAs(card), cache = null))
+      val acoustics = use(new AcousticWorld(AcousticQuality.Light, Ears.Speakers))
+      val sound = new DemoSound(new SoundWorld, acoustics)
+      val device = use(new SoundDevice(sound.world, keepSeconds = 1, driver = "dummy"))
+      new IslandsGame(app, sky, smoke, new Archipelago, isDemo = false, sound = sound).play()
+      assert(device.last.peak > 0.001 && device.refusal == null)
+    }.get
+  }
+
   test("islands: from each sight of the menu the plane flies on for a while after the look") {
     val race = new Race(new Archipelago)
-    for (sight <- Sight.values) {
+    for (sight <- Sight.values if !sight.isOnField) {
       race.fly(Placement.looking(sight.place, sight.place + sight.look))
       def stick: Stick = if (sight.looksAside) Stick(0, 0, 0, throttle = 0.9) else Pilot.stick(race.flight, sight.look.normalizedByNorm, throttle = 0.9)
 
@@ -86,13 +104,13 @@ class IslandsSuite extends ExampleTests {
 
   test("islands: the list of keys has those that act: no key of the plane beside the free camera, and the way that is not on to change to") {
     def keys(isFree: Boolean = false, isDemo: Boolean = false, steering: Steering = Steering.ByMouse, hasThree: Boolean = false): Seq[String] =
-      KeyGroup.of(isFree, isDemo, steering, hasThree).flatMap(_.keys).map(_._1)
+      FlightKeys.of(isFree, isDemo, steering, hasThree).flatMap(_.keys).map(_._1)
 
     assert(keys().contains("mouse") && keys().contains("2") && !keys().contains("1"))
     assert(keys(steering = Steering.ByKeys).contains("1") && !keys(steering = Steering.ByKeys).contains("2") && !keys(steering = Steering.ByKeys).contains("mouse"))
     assert(!keys(isFree = true).contains("R") && !keys(isDemo = true).contains("W  S"))
     for (all <- Seq(keys(), keys(isFree = true), keys(isDemo = true))) assert(Seq("[  ]", "F2", "F3", "C", "P").forall(all.contains))
-    assert(KeyList.first.exists((key, what) => key == "M" && what.contains("field of view")))
+    assert(FlightKeys.first.exists((key, what) => key == "M" && what.contains("field of view")))
     assert(keys(hasThree = true).contains("F11") && !keys().contains("F11") && keys().contains("F11  F12"))
   }
 
@@ -178,14 +196,14 @@ class IslandsSuite extends ExampleTests {
     assert(second == (420L until 430L).toSet)
   }
 
-  cardTest("islands: the hour goes on by the race until it is turned by hand, and then R leaves it; the menu lets the mouse go, a sight has its hour, its place and its eye") { card =>
+  cardTest("islands: the hour goes on by the race until it is turned by hand, and then R leaves it; the menu lets the mouse go, a sight has its hour, its place and its eye, and R on the strip stays there") { card =>
     if (card.driver.startsWith("llvmpipe")) cancel("a minute on a processor, and the program is the same on every card")
 
     val sky = IslandsGame.sky()
     val smoke = IslandsGame.smoke(sky)
     val clock = sky.clock.nn
     var game: IslandsGame | Null = null
-    val keys = Map(GLFW_KEY_R -> Set(10L, 30L), GLFW_KEY_RIGHT_BRACKET -> (15L to 25L).toSet, GLFW_KEY_TAB -> Set(40L, 45L))
+    val keys = Map(GLFW_KEY_R -> Set(10L, 30L, 58L), GLFW_KEY_RIGHT_BRACKET -> (15L to 25L).toSet, GLFW_KEY_TAB -> Set(40L, 45L))
     val hours = mutable.Map[Long, Double]()
     val pointers = mutable.Map[Long, Boolean]()
     val run = new HeadlessRun(frames = 70, script = { (number, input) =>
@@ -198,6 +216,16 @@ class IslandsSuite extends ExampleTests {
         assert(game.nn.hands.steering == Steering.ByKeys && Math.abs((game.nn.camera.pose(position).origin - position).norm - 7.1) < 0.1)
         game.nn.go(Sight.Stars)
         assert(game.nn.hands.steering == Steering.ByMouse)
+        game.nn.go(Sight.Final)
+        assert(game.nn.hands.throttle == Sight.Final.throttle)
+        game.nn.go(Sight.TakeOff)
+        game.nn.race.fly(Placement.looking(Sight.Sea.place, Sight.Sea.place + Sight.Sea.look))
+      }
+      if (number == 60) {
+        assert(game.nn.race.flight.isOnWheels && game.nn.hands.throttle == 0)
+        game.nn.beginAnew()
+        assert(!game.nn.race.flight.isOnWheels && game.nn.hands.throttle == Hands.usualThrottle)
+        game.nn.go(Sight.Stars)
       }
       if (number == 65) game.nn.giveBackEvening()
       if (number == 64) {

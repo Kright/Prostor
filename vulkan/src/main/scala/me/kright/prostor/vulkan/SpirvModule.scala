@@ -155,7 +155,8 @@ private[vulkan] final class SpirvModule(spirv: VulkanSpirv) {
       storageClass = storageClass,
       set = decorations.getOrElse((id, SpvDecorationDescriptorSet), 0),
       binding = decorations.getOrElse((id, SpvDecorationBinding), 0),
-      location = decorations.getOrElse((id, SpvDecorationLocation), -1))
+      location = decorations.getOrElse((id, SpvDecorationLocation), -1),
+      index = decorations.getOrElse((id, SpvDecorationIndex), 0))
   }
 
   private def readOnlyBlock(pointer: Int): Option[String] = parts.get(pointer).flatMap { part =>

@@ -361,13 +361,27 @@ class VulkanRenderSuite extends VulkanDrawSuite {
         VulkanBlend.Alpha -> Seq(0.15f, 0.35f, 0.6f, 0.625f),
         VulkanBlend.Premultiplied -> Seq(0.6f, 0.5f, 0.6f, 0.625f),
         VulkanBlend.Add -> Seq(0.6f, 0.6f, 0.8f, 0.75f))
-      for (blend <- VulkanBlend.values) {
+      for (blend <- VulkanBlend.values if !blend.hasTwoOutputs) {
         device.queue.run("test/blend")(list => list.render(pass) { render =>
           draw(list, render, program.pipeline(VulkanPipelineState(blend = blend), pass))(everywhere(over))
         })
         val seen = VulkanTestPixels.of(picture.whole).rgba(8, 8)
         assert(seen.lazyZip(bytes(expected(blend))).forall((a, b) => Math.abs(a - b) <= 1), s"$blend: $seen")
       }
+    }
+  }
+
+  deviceTest("a blend by channel takes from each of them its own share, and from the alpha of the target that of the second output") {
+    if (!device.has(VulkanFeature.DualSourceBlend)) cancel(s"$device has no `${VulkanFeature.DualSourceBlend.vulkanName}`")
+    withScope { scope =>
+      val program = scope(cornersProgram[CornersPush](color = "result = color; taken = vec4(1.0, 0.5, 0.25, 0.75);",
+        header = "layout(location = 0, index = 0) out vec4 result; layout(location = 0, index = 1) out vec4 taken;"))
+      val picture = target(scope, "test/picture", VulkanFormat.Rgba8)
+      val pass = passInto("blend", picture.whole, VulkanLoad.Clear(0.4f, 0.4f, 0.8f, 0.8f))
+      val pipeline = program.pipeline(VulkanPipelineState(blend = VulkanBlend.PremultipliedByChannel), pass)
+      device.queue.run("test/blend")(list => list.render(pass)(render => draw(list, render, pipeline)(everywhere(Seq(0.1f, 0.2f, 0f, 0.25f)))))
+      val seen = VulkanTestPixels.of(picture.whole).rgba(8, 8)
+      assert(seen.lazyZip(bytes(Seq(0.1f, 0.4f, 0.6f, 0.45f))).forall((a, b) => Math.abs(a - b) <= 1), seen)
     }
   }
 
