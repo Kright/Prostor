@@ -9,6 +9,7 @@ import scala.collection.immutable.ArraySeq
 class LandAllocationSuite extends AnyFunSuite {
   private val land = Land(Lands.island(half = 2500, high = 300, seed = 7), water = 0)
     .withRoads(Road.dirt(Array(Pga3dPoint(-500, 0, 0), Pga3dPoint(0, 0, 100), Pga3dPoint(500, 0, 0))), Road.asphalt(Array(Pga3dPoint(0, 0, -300), Pga3dPoint(0, 0, 300)), bridges = ArraySeq(Bridge(Pga3dPoint(0, 0, -100), Pga3dPoint(0, 0, -50)))))
+    .withPlots(Plot.rectangle(-200, -50, 100, 90, height = (x, _) => 100 + 0.1 * x))
   private val point = new LandPoint
   private val from = Pga3dPoint(0, 400, 0)
   private val way = Pga3dVector(0.3, -0.9, 0.2).normalizedByNorm

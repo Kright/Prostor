@@ -31,7 +31,7 @@ source.directivity = Directivity.none; source.ahead = Pga3dVector(0, 0, 1); Dire
 - Nearer than `radius` a thing grows no louder and is heard from all around: half the size of what sounds. At `reach` it is silent.
 - **Its speed is told by nobody**: it is the change of `place`, and from it come the Doppler effect and the lateness. A leap, whose speed is another by 100 m/s than a frame ago, is crossfaded, without a howl. Over 250 m/s towards the listener no tone is right.
 - **`isCarried`** for what rides with the listener, the engine of their own car, the wind at the helmet: no delay, no Doppler effect. Walls throw it back all the same, but for `hasEcho = false`, as of that wind.
-- **`echoDb`**, how much louder walls get a thing than it is heard: 3 to 12 for the car whose open seat one sits in, for its body and its sills stand between the seat and its pipe, and a wall hears it from outside. 0 for a closed cabin, which dulls what comes back as much, and for whoever stands outside.
+- **`echoDb`**, how much louder walls get a thing than it is heard: 16 for the tyres of the car whose open seat one sits in, for its sills are between and a wall hears them from outside, 0 for its engine, which is as loud in the seat: [`voices/README.md`, 1](../voices/README.md#1-a-car) says by what. 0 for a closed cabin, which dulls what comes back as much, and for whoever stands outside.
 - **Louder on one side**, as a horn, a loudspeaker, a mouth, the end of an exhaust:
 ```scala
 horn.directivity = Directivity(lowDb = -3, highDb = -15, hertz = 700)
@@ -100,12 +100,22 @@ track.gain = 0.7
 ```
 ```scala signatures
 sound.playFlat(sound, bus = null, gain = 1, isLooped = false): FlatSound                    // of a SoundClip or a SoundStream
+track.gain = 1; track.isHeld = false; track.heardSeconds: Double; track.stop(): Unit; track.hasEnded: Boolean
 SoundClip.read(file: Path): SoundClip; SoundClip.read(bytes, name); SoundClip.of(seconds)(value)
 SoundStream.open(file: Path): SoundStream; SoundStream.of(bytes, name); new SoundStream(decoder); stream.fault: Throwable | Null
 ```
 No place and no decibels: as it lies in its file. **It goes on in a pause.** WAV of any kind and OGG with Vorbis, of any rate. A clip lies in memory, 192 KB a second and channel, and plays many times at once;
 a stream is decoded as it plays, 0.7 MB beside its file, and plays once: open it again for more. Neither is closed.
 A damaged file is refused with its name. **An OGG made to do harm may still crash the program**: take none from strangers.
+
+**A button that stops the music and lets it go on, and one for the piece before:**
+```scala
+track.isHeld = !track.isHeld
+val isBegun = track.heardSeconds > 3                                                  // the beginning of this piece, else the piece before
+```
+- **Held** it fades in 20 ms and stands; let go it rises as fast from the same sample. A pause of the world neither holds it nor lets it go, and `next(0, head)` is enough for the button to be heard. A stream is decoded until its store of 1.4 s is full, and no further. One may be held before its first `next`: then it begins later, with its first sample and without a fade.
+- **`heardSeconds`** is what the mixer has taken of it, whatever its `gain`; cheap, and from any thread. Of what is looped it is the place within the piece, from 0 again each time round. It is ahead of the ears by what lies between mixer and card, `device.queue` and some 5 ms.
+- To hear a stream from its beginning, stop it and open its file again.
 
 **Another format, MP3 of a player's folder**, or music that is made as it goes: a `SoundDecoder` of yours. WAV and OGG are two of them.
 ```scala
@@ -148,14 +158,46 @@ new Equalizer(lowDb = 0, highDb = 0, bands = ArraySeq.empty); EqualizerBand(hert
 new Compressor(fromDb = -30, ratio = 3, byDb = 6, attack = 0.01, release = 0.3)       // for who plays at night
 SoundSettings(volumes = Map.empty, heard = 32, device = "")
 ```
-`bus.gain` is the game's, the volume of `settings` the player's, 0 to 1; both glide. Effects come and go by a crossfade of 20 ms; an instance stands on one bus. 32 buses, 8 effects on each; what an effect still rings with ends 1.5 s after the last sound of its bus.
+`bus.gain` is the game's, the volume of `settings` the player's, 0 to 1; both glide. 32 buses, 8 effects on each, an instance on one bus alone; what an effect still rings with ends 1.5 s after the last sound of its bus.
 `changedBy` passes over names it does not know and throws `IllegalArgumentException` for a value that cannot be: catch it if the file is a player's.
 `SoundDevice.names()` are the cards for a menu, and `settings.device` one of them, taken while it plays. If it is not there, the usual card plays and `device.refusal` says so.
+**A desk, on which a player turns knobs and sends a bus into another while all sounds**, without a click:
+```scala
+tyres.effects = ArraySeq(new Equalizer(highDb = -6), new Compressor(byDb = 9))        // at each turn of a knob, all of them new
+tyres.parent = car
+tyres.close()                                                                         // what plays into it goes on into `car`
+```
+```scala signatures
+bus.gain = 1; bus.effects: ArraySeq[SoundEffect]; bus.parent: SoundBus | Null; bus.close(): Unit; bus.isClosed: Boolean
+```
+- **`effects` finds out by itself what has changed.** An instance that is told again goes on as it was. Between two of those, one more rises beside the sound, one that is missing falls, and **where some go and others come both get the same sound and their outputs are crossfaded**, 20 ms: a compressor in place of a compressor keeps the level, for it goes on from what the last one has measured. A list that is told meanwhile waits, and only the newest counts, so it may be another each frame.
+  An effect that has moved past another falls first and then comes at its new place, 40 ms.
+- **`parent`** may be another at any time, of any bus but `master`. A ring is an `IllegalArgumentException` that names both: to turn two buses about, send first the lower one elsewhere.
+- **`close()`** is for a bus that nobody needs. Its effects fade and its volume glides to 1, that of a silent one too, then sounds and buses that went into it go into its parent, looped ones too: stop first what shall end with it. Its name is free at once and its place among the 32 some 0.1 s later. Nothing new goes into it: `play`, `playFlat` and `parent` refuse it. `master`, `outside` and `flat` stay.
+
+**What the walls answer, on a bus of its own**: near walls, echoes, the tail and the hum of a tunnel, all that a `SoundSpace` gives back, with a volume, effects and a line of `sound.report` for it alone:
+```scala
+sound.echoBus = new SoundBus("walls", parent = sound.outside)                         // sound.outside, if none is named
+```
+- It is an ordinary bus, and what comes onto it is for two ears already. At any time; another one is crossfaded, 20 ms; it stays if `sound.space` is replaced.
+- **Echoes do not pass the buses of their sources**: no effect there touches them. But the volumes there count, up to `outside`: an engine whose bus is at half has echoes at half, and one that is muted has none. A pause fades all of it.
+- **To hear the walls alone** do not mute the buses of the sources, or there is nothing to throw back. Mute `outside` and have them beside it: `sound.echoBus = new SoundBus("walls", parent = sound.master)`, `sound.outside.gain = 0`. An effect that makes silence on the bus of a source leaves its echoes too.
+- **An equalizer that walls shall hear too stands in the voice**, not on its bus: walls get each voice for itself, and what stands in it is in both. For a computed voice of one output or two, 0.1 % of a core for each such voice:
+```scala
+final class EqualizedVoice(voice: SoundVoice, equalizer: Equalizer) extends SoundVoice(voice.controls, outputs = 2) {
+  def write(row: Array[Double]): Unit = voice.write(row)
+  def render(block: SoundBlock): Unit = {
+    voice.render(block)
+    equalizer.process(block.pascals(0), block.pascals(1))
+  }
+}
+```
+
 **An exposure that follows what is heard**, for who drives from an open road into a tunnel, where the same car is up to 16 dB louder and leans on the limiter: a slow `Compressor` that never lifts, over all the open world has. What is quieter than `fromDb` stays as it is, to the bit:
 ```scala
 sound.outside.effects = ArraySeq(new Compressor(fromDb = -14, ratio = 20, byDb = 0, attack = 0.3, release = 2))
 ```
-**An effect of yours** is a `SoundEffect`: `process(left, right)` changes 256 samples of each ear in place, by the rules of `render`.
+**An effect of yours** is a `SoundEffect`: `process(left, right)` changes 256 samples of each ear in place, by the rules of `render`. One that remembers for longer than 20 ms may go on, in `takeOver(leaving)`, with what the one of its class knows in whose place it comes.
 
 ## 6. Time
 - `sound.next(0, head)` is **a pause**: what has a place fades and stands, `flat` plays on.
@@ -167,7 +209,7 @@ sound.outside.effects = ArraySeq(new Compressor(fromDb = -14, ratio = 20, byDb =
 ## 7. The sound card and the threads
 ```scala signatures
 new SoundDevice(sound, keepSeconds = 0, driver = "")
-device.refusal: String | Null; device.gaps: Long; device.load: Double; device.last: SoundRecording; device.close(): Unit
+device.refusal: String | Null; device.queue: Double; device.gaps: Long; device.load: Double; device.last: SoundRecording; device.close(): Unit
 ```
 | Thread | From, to | Does |
 |---|---|---|
@@ -175,7 +217,9 @@ device.refusal: String | Null; device.gaps: Long; device.load: Double; device.la
 | `sound files` | the same | decodes streams |
 
 - **No card, or it is pulled out: nothing is thrown.** Mixing goes on in silence, `device.refusal` says why in the words of SDL, and a card is looked for again, first after 0.25 s and then ever more rarely, 16 s at most. The default card of the system is followed by itself.
-- `close()` fades in 20 ms and waits for both threads; the world may get another device then. One device or recording a world at a time.
+- **What waits for the card is lateness, 16 ms with a quiet processor**, and `device.queue` tells it in seconds. Where other programs, a collection of garbage or a `render` of yours make the thread late, more waits: 32 ms once short delays come one after another, before a long one does, for which a quarter of the cores at work may be enough, and up to 69 after a long one. After 20 s in which less would have done it gives back 5 ms a second. Nobody hears it grow or shrink, and no tone bends. There is nothing to set.
+- **If the card has nothing to play all the same**, the sound falls to silence within 5 ms and rises again as fast, without a crack; `device.gaps` counts it. What the system loses behind the queue nobody here can mend: `sound.report` says how often, and a program that is given more of the processor than its neighbours, by `nice`, loses far less.
+- `close()` fades in 20 ms, after what waits, and waits for both threads; the world may get another device then. One device or recording a world at a time.
 - No `SoundDevice`: no thread, no SDL. `sound.next` may be called all the same, and clips end by its `dt`; a stream waits.
 - **A game that uses SDL 3 itself** begins its own part first, on its main thread, and ends it after `close()`: here the part for sound alone is begun and ended, and SDL lets no two threads do it at once.
 
@@ -197,7 +241,9 @@ assert(heard.toneAt(0.2) > 470 && heard.toneAt(1.8) < 410)
 | A thing is not heard | `sound.explain(bell)`: no device, a pause, its reach, a silent bus, too quiet, behind what, so many louder ones, its voice has failed |
 | Nothing is heard | `device.refusal`, `sound.report`: what is heard by its level, the peak of each bus, faults |
 | No shadow of a wall, or an echo too many | `acoustics/README.md`, 5 |
-| It crackles | `device.gaps` grows: the machine is busy, or `render` of yours waits or allocates; `device.load` over 0.5 |
+| It breaks off for a moment | `device.gaps` grows, and `sound.report` says how late the thread has come: the machine is busy, or `render` of yours waits or allocates; `device.load` over 0.5 |
+| It crackles, and `device.gaps` stands | `sound.report`: the system itself took nothing for a while, 7 |
+| All is late | `device.queue`: other programs take the processor, 7 |
 | It is not as it should be | `new SoundDevice(sound, keepSeconds = 10)`, then `device.last.writeWav(file)` or its `spectrogram()` |
 | Too quiet | `sound.fullScaleDb`, 2 |
 | All swells and shrinks with each shot | the limiter: `sound.report` tells how much it takes; more `fullScaleDb`, or in a tunnel alone a slow `Compressor`, 5 |

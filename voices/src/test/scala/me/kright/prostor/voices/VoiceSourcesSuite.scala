@@ -20,10 +20,10 @@ class VoiceSourcesSuite extends AnyFunSuite {
     assert((car.sources(3).sources.head.place - Pga3dPoint(100.75, 0.05, 51.25)).norm < 1e-9)
   }
 
-  test("walls get more of a car whose seat is said to hear less of it, and no more once nobody says so") {
+  test("walls get more of the tyres where a seat is said to hear less of them, not of the engine, and no more once nobody says so") {
     val car = new CarSources(new SoundWorld)
-    car.follow(at(0, 0), isCarried = true, echoDb = 6)
-    assert(car.sources.flatMap(_.sources).forall(_.echoDb == 6))
+    car.follow(at(0, 0), isCarried = true, tyreEchoDb = 16)
+    assert(car.sources.map(_.sources.map(_.echoDb).distinct) == ArraySeq.fill(3)(ArraySeq(0.0)) ++ ArraySeq.fill(4)(ArraySeq(16.0)))
     car.follow(at(0, 0))
     assert(car.sources.flatMap(_.sources).forall(_.echoDb == 0))
   }

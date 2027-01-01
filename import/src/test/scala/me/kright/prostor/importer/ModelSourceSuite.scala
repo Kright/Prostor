@@ -5,8 +5,10 @@ import me.kright.prostor.model.*
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.funsuite.AnyFunSuite
 
+import java.io.IOException
 import java.lang.foreign.Arena
 import java.nio.file.{Files, Path}
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{Callable, Executor}
 import scala.collection.immutable.ArraySeq
 import scala.jdk.CollectionConverters.*
@@ -141,6 +143,37 @@ class ModelSourceSuite extends AnyFunSuite with BeforeAndAfterEach {
     assert(car.reads.get == 1)
     cache.open(car.source("body", version = 2), alone)
     assert(car.reads.get == 2)
+  }
+
+  test("what another program has put in the place of a model stays, whether this one finds its own spoilt or has made it a second time") {
+    val car = shelf()
+    val before = cache.open(car.source("body", version = 1), alone)
+    val after = cache.open(car.source("body", version = 2), alone)
+    intercept[IllegalArgumentException](before.read(cache.images, alone))
+    cache.discard(before)
+    ModelAssertions.assertSameModel(after.read(cache.images, alone), made("body", 4), "after a discard")
+
+    val asked = AtomicInteger()
+    def box: ModelSource = ModelSource("test/box", version = 1) { _ =>
+      val side = asked.incrementAndGet()
+      if (side == 1) cache.open(box, alone)
+      TestShelf.model("box", side)
+    }
+    ModelAssertions.assertSameModel(cache.open(box, alone).read(cache.images, alone), made("box", 2), "made meanwhile")
+    assert(asked.get == 2)
+  }
+
+  test("programs of two versions side by side in one folder open each its own") {
+    val car = shelf()
+    val jobs = for (version <- Vector(1, 2)) yield (() => {
+      val own = cache
+      for (_ <- 0 until 100) {
+        val packed = own.open(car.source("body", version), alone)
+        assert(packed.head.key.endsWith(s"version $version"))
+        try packed.read(own.images, alone) catch { case _: (IOException | RuntimeException) => own.discard(packed) }
+      }
+    }): Callable[Unit]
+    TestExecutors.pool(threads = 2)(_.invokeAll(jobs.asJava).forEach(_.get))
   }
 
   test("the models of a file that are asked for at once, each by several threads, come whole") {

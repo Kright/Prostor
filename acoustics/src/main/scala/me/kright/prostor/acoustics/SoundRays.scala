@@ -3,11 +3,14 @@ package me.kright.prostor.acoustics
 import me.kright.prostor.sound.SpaceBlock
 
 /** What the thread of the rays does again and again: changes the walls, looks who is behind them, and finds the echoes. One thread at a time. */
-private[acoustics] final class SoundRays(context: PhononContext, walls: Walls, shadows: Shadows, echoes: Echoes, simulator: PhononSimulator) {
+private[acoustics] final class SoundRays(context: PhononContext, walls: Walls, shadows: Shadows, echoes: Echoes, mirrors: MirrorImages, simulator: PhononSimulator) {
   /** by the mixer: the block, x, y, z of the listener */
   val listener: SharedNumbers = new SharedNumbers(4)
 
+  @volatile var areMirrored = true
+
   private val tracer = new ShadowTracer(context, walls)
+  private val finder = new MirrorFinder(walls, tracer)
   private val here, place, told = new Array[Double](4)
   private val question = new Array[Double](6)
   private val wanted = new Array[Long](echoes.places.length)
@@ -24,6 +27,7 @@ private[acoustics] final class SoundRays(context: PhononContext, walls: Walls, s
     if (block - shadowsAt >= apart && !walls.areNone) {
       shadowsAt = block
       findShadows(block)
+      if (areMirrored) findMirrors()
     }
     if (walls.standing.length > 0) findEchoes(block)
   }
@@ -42,6 +46,14 @@ private[acoustics] final class SoundRays(context: PhononContext, walls: Walls, s
         shadows.told(way).write(told)
       }
       way += 1
+    }
+  }
+
+  private def findMirrors(): Unit = {
+    var i = 0
+    while (i < wanted.length) {
+      if (echoes.places(i).asked.read(place) && place(0) > 0) finder.find(here(1), here(2), here(3), place(1), place(2), place(3), mirrors.told(i))
+      i += 1
     }
   }
 
@@ -67,7 +79,7 @@ private[acoustics] final class SoundRays(context: PhononContext, walls: Walls, s
     if (!isAsked || (!isHurried && block - echoesAt < Echoes.apart)) return
 
     echoesAt = block
-    simulator.run(here(1), listenerY, here(3))
+    simulator.run(here(1), listenerY, here(3), areMirrored)
     // a cut gives all places away, and only then no sound is where it was
     var isElsewhere = true
     i = 0

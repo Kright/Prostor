@@ -75,8 +75,12 @@ private[acoustics] final class PhononSimulator(context: PhononContext, walls: Wa
   /** What the last run has found of a source in a part of the time, over the energy of its sound a metre away; the air has taken its share. */
   def energy(place: Int, time: Int, band: Int): Double = energies(place).getAtIndex(JAVA_FLOAT, time.toLong * PhononSimulator.bands + band)
 
-  /** some milliseconds; the responses lie ready after it */
-  def run(x: Double, y: Double, z: Double): Unit = {
+  /** some milliseconds; the responses lie ready after it
+   *
+   * @param areMirrored near walls are heard by [[MirrorImages]] */
+  def run(x: Double, y: Double, z: Double, areMirrored: Boolean): Unit = {
+    if (areMirrored) PhononLibrary.simulatorLeaveOutImages.invokeExact(handle, MirrorImages.nearest.toFloat, MirrorImages.farthest.toFloat): Unit
+    else PhononLibrary.simulatorLeaveOutImages.invokeExact(handle, 0f, 0f): Unit
     stand(shared.asSlice(sharedInputs.offset("listener"), axes.byteSize), x, y, z)
     PhononLibrary.simulatorSetSharedInputs.invokeExact(handle, PhononSimulator.reflections, shared): Unit
     PhononLibrary.simulatorRunReflections.invokeExact(handle): Unit

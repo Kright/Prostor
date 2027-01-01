@@ -93,12 +93,14 @@ while (app.nextFrame()) {
 | Glass or smoke in the wrong order | `explain`: Blended | whole things are sorted: a pane is a mesh of its own |
 | **No shadow at all** | `explain`, the last line of each part | what is blended or is glass casts none; `castsShadow`, `shinesThrough`; the lens of a lamp casts none |
 | The shadow goes or changes with the distance | `explain` of the far version, its last line | `seenIn` leaves shadows out for one of the versions; or a map still has that of before |
+| Black specks by a lamp that shines along the ground | the same with `lamps = null` | relief of a normal map that leans away: `evenNormal` of a surface of yours, `scene/README.md` |
 | No shadow of a lamp, light through a wall | `app.marks.lamps`: red | `lamps.megabytes` of `app.settings.light`; the engine has said how many would do |
 | Coarse shadows, or a line where they get coarser | `SunMaps`, `app.marks.sun` | `side`, `nearest`, `ratio` of `SunShadows`; for a cabin `app.lights.precise` |
 | Stripes on what is lit; light at the foot of a wall | | `ShadowBias`, `light/README.md`, 4 |
 | A thin post has a pale shadow | | the same: under 4 texels |
 | **Pale in a small mirror or in lacquer** | `explain`; right with `rays.perPixel` 0 | rays see the `Material` beside your `MaterialType`: `raytracing/README.md` |
 | **A mirror shows the sky alone** | `Rays`; `app.counts`, "the mirror …" | `scene.mirrors.isOn`; paint needs a `RayMaterial` and `hasRays`; meant if rougher than 0.4, or `rays.pending` > 0 |
+| **A polished door mirrors an even grey** in place of grass and road | with `GroundLook(isSeenByRays = true)` | the ground of `prostor-nature` is not met by rays unless it is asked for: `nature/README.md`, 4 |
 | What sways or bends is cut off at the edge of the picture | | `reach` of its `VertexMovement` is too short |
 | A change of settings or of a shader is not seen | `app.settingsFailure`, `app.shadersFailure` | why it was given up |
 | A piece of GLSL of yours does nothing | `app.report`, its end | "not in any shader by now" |

@@ -29,6 +29,7 @@ struct Surface {
   vec3 diffuseTransmissionColor; // times `color`
   bool polished;   // a mirror: where rays go, it shows the lamps and the sun themselves
   vec3 reflectsFrom; // metres from its place to where what it mirrors begins, for a glass that is thought to stand otherwise than its mesh; 0 for all else
+  vec3 evenNormal; // unit, `normal` without fine relief: a lamp that shines along the surface sees this one, or half of the relief would be black; 0: lamps see `normal` alone
 };
 
 // The coordinates of a texture that lies on the world, seen from above; metres: of one tile, whole or 1 / whole, so it goes on without a
@@ -87,6 +88,7 @@ Surface standardSurface(SurfacePoint at, MaterialRow row) {
   s.diffuseTransmissionColor = through.rgb;
   s.polished = false;
   s.reflectsFrom = vec3(0.0);
+  s.evenNormal = vec3(0.0);
   return s;
 }
 

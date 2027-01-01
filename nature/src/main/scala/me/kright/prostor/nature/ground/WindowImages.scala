@@ -10,7 +10,7 @@ private[nature] final class WindowImages(using VulkanDevice) extends AutoCloseab
   val heights: VulkanImage = image("heights", VulkanFormat.R32Float)
   /** x and z of the normal, metres to the edge of a road, metres from its middle with a sign */
   val looks: VulkanImage = image("looks", VulkanFormat.Rgba16Float)
-  /** cover, the share of the sky that hills leave, nothing, the [[RoadPaint]] */
+  /** cover, the share of the sky that hills leave, 64 a texel to the border of a plot with 128 at it, the [[RoadPaint]] */
   val marks: VulkanImage = image("marks", VulkanFormat.Rgba8)
 
   private def image(name: String, format: VulkanFormat): VulkanImage =

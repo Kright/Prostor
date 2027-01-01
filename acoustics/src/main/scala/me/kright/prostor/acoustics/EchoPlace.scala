@@ -8,6 +8,8 @@ private[acoustics] final class EchoPlace {
   val input: Array[Float] = new Array[Float](SoundBlock.frames)
   var isUsed = false
   var x, y, z = 0.0
+  /** that its leader has come through the air already */
+  var metres = 0.0
   /** the way it goes with, and when that was heard last */
   var leader = -1
   var ledIn = 0L
@@ -17,6 +19,8 @@ private[acoustics] final class EchoPlace {
   var gate = 0.0
   /** they are not for the listener who is now */
   var isCut = false
+  /** an image of it is still heard */
+  var isMirrored = false
   /** blocks since somebody sounded here */
   var quiet = 0
 

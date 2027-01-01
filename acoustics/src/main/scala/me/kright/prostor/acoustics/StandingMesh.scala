@@ -8,6 +8,7 @@ import java.lang.foreign.MemorySegment
 final class StandingMesh private[acoustics](val mesh: AcousticMesh, val place: Placement, walls: Walls) extends AutoCloseable {
   /** of Steam Audio; null once it is gone */
   private[acoustics] var handle: MemorySegment | Null = null
+  private[acoustics] val upright = new UprightWalls(mesh, place)
   @volatile private[acoustics] var isWanted = true
   private[acoustics] var isInScene = false
 

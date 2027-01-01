@@ -101,6 +101,19 @@ hills.tiles(name, cells = 64): ArraySeq[Mesh]
   their corners, of 5 m hardly; `islands` with 5 m: 0.03 ms, a start 5 s later.
 - A ground of some km and more, whose vertices would be 0.1 mm off, is of parts that come and go: `docs/worlds.md`.
 
+## Squares of the ground
+```scala signatures
+WorldCell(ix, iz, side)                                        // one of a grid whose lines go through 0; `west`, `north`, `middleX`, …
+WorldCell.at(x, z, side): WorldCell
+cell.cells(finer): Iterator[WorldCell]                         // those of a finer grid that make it up, row by row
+CellRange(firstX, firstZ, lastX, lastZ, side)                  // those of the last column and row among them; `cells`: the nearest to 0, 0 first
+CellRange.around(west, north, east, south, side): CellRange    // all that a rectangle touches
+range.contains(cell); range.wider(by); range.common(other): CellRange | Null
+range.contains(x, z); range.covers(square); range.overlaps(square)   // a place, on the border too; squares of any grid
+range.near(x, z, reach): CellRange                             // those within so many metres; if none is, the nearest
+```
+For what is made, kept and shown by pieces: `prostor-region` names its cells by them.
+
 ## Materials
 ```scala signatures
 Material(name, state = Opaque, doubleSided = false, baseColor = LinearColor.white, opacity = 1, transmission = 0, metallic = 0, roughness = 0.5, diffuseRoughness = 0, specular = 1,

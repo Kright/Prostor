@@ -1,6 +1,6 @@
 package me.kright.prostor.nature.ground
 
-import me.kright.prostor.nature.Land
+import me.kright.prostor.nature.{GroundLimits, Land}
 import me.kright.prostor.vulkan.{VulkanDevice, VulkanUploadWrite}
 
 import java.lang.foreign.ValueLayout
@@ -53,7 +53,7 @@ private[nature] final class WindowLevel(land: Land, number: Int, images: WindowI
 
   /** a cell of the mesh is two texels wide; one of 4 m does not reach over the side of a bridge yet */
   private def askedAt(column: Int, row: Int): Float =
-    (if (texel < 4) land.height(column * texel, row * texel) else land.drawnHeight(column * texel, row * texel, cell = 2.5 * texel)).toFloat
+    (if (texel < 4) land.heightAround(column * texel, row * texel) else land.drawnHeight(column * texel, row * texel, cell = 2.5 * texel)).toFloat
 
   private def measure(column: Int, row: Int, width: Int, height: Int): Unit = eachRow(row, height, width) { atRow =>
     var i = column
@@ -116,14 +116,15 @@ private[nature] final class WindowLevel(land: Land, number: Int, images: WindowI
         fromRoad = land.fromRoad(line, x, z)
         paint = RoadPaint.of(line.road).code
       }
-      val cover = land.limits.cover(land.cover(x, z), height, 2 * texel * share, Math.min(fromRoad, land.fromBridge(x, z)), land.water)
+      val fromPlot = land.fromPlot(x, z, within = Math.max(plotTexels * texel, GroundLimits.told))
+      val cover = land.limits.cover(land.cover(x, z), height, 2 * texel * share, Math.min(Math.min(fromRoad, land.fromBridge(x, z)), fromPlot), land.water)
 
       val look = looks.offset + 8L * (first + i)
       setHalf(looks, look, leanX * share)
       setHalf(looks, look + 2, leanZ * share)
       setHalf(looks, look + 4, fromRoad)
       setHalf(looks, look + 6, aside)
-      marks.segment.set(ValueLayout.JAVA_INT, marks.offset + 4L * (first + i), byte(cover) | byte(openness(x, z, height, coarser) * land.skyUnderBridges(x, height, z)) << 8 | paint << 24)
+      marks.segment.set(ValueLayout.JAVA_INT, marks.offset + 4L * (first + i), byte(cover) | byte(openness(x, z, height, coarser) * land.skyUnderBridges(x, height, z)) << 8 | Math.clamp(Math.round(128 + 64 * fromPlot / texel), 0, 255) << 16 | paint << 24)
       i += 1
     }
   }
@@ -175,6 +176,8 @@ private[nature] object WindowLevel {
   inline val step = 8
   /** of the three images */
   private inline val bytesOfTexel = 16
+  /** texels to the border of a plot that a byte tells */
+  private inline val plotTexels = 2.0
   /** texels */
   private inline val ofThread = 8192
   /** metres, where there is no road */

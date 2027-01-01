@@ -6,27 +6,19 @@ import me.kright.prostor.model.Placement
 import me.kright.prostor.sound.{SoundBlock, SpaceBlock}
 import org.scalatest.funsuite.AnyFunSuite
 
-import scala.util.Using
-
 /** What the rays tell of a place, and what the network makes of it. */
 class EnclosureSuite extends AnyFunSuite {
   /** after some runs at a place */
-  private def told(quality: AcousticQuality, meshes: Seq[AcousticMesh], yaw: Double = 0): (tail: Array[Double], room: Array[Double]) = Using.resource(new PhononContext) { context =>
-    Using.resource(new Walls(context)) { walls =>
-      meshes.foreach(walls.add(_, Placement.at(0, 0, 0, yaw = yaw)))
-      walls.applyChanges()
-      Using.resource(new PhononSimulator(context, walls, quality)) { simulator =>
-        val enclosure = new Enclosure(simulator, quality.places)
-        for (run <- 0 until 20) {
-          for (i <- 0 until quality.places) simulator.place(i, isUsed = i == 0, 2, 0, 1)
-          simulator.run(run * 1e-3, 0, 0)
-          enclosure.look(run * 1e-3, 0, 0, isElsewhere = run == 0, isUsed = Array.tabulate(quality.places)(_ == 0), isNew = Array.fill(quality.places)(run == 0))
-        }
-        val (tail, room) = (new Array[Double](Enclosure.tailNumbers(quality.places)), new Array[Double](Hum.numbers))
-        assert(enclosure.tail.read(tail) && enclosure.room.read(room))
-        (tail = tail, room = room)
-      }
+  private def told(quality: AcousticQuality, meshes: Seq[AcousticMesh], yaw: Double = 0): (tail: Array[Double], room: Array[Double]) = withRays(quality, meshes, Placement.at(0, 0, 0, yaw = yaw)) { rays =>
+    val enclosure = new Enclosure(rays, quality.places)
+    for (run <- 0 until 20) {
+      for (i <- 0 until quality.places) rays.place(i, isUsed = i == 0, 2, 0, 1)
+      rays.run(run * 1e-3, 0, 0, areMirrored = true)
+      enclosure.look(run * 1e-3, 0, 0, isElsewhere = run == 0, isUsed = Array.tabulate(quality.places)(_ == 0), isNew = Array.fill(quality.places)(run == 0))
     }
+    val (tail, room) = (new Array[Double](Enclosure.tailNumbers(quality.places)), new Array[Double](Hum.numbers))
+    assert(enclosure.tail.read(tail) && enclosure.room.read(room))
+    (tail = tail, room = room)
   }
 
   for (quality <- AcousticQuality.values) test(s"$quality: a room and a tunnel are known by their sizes, however they are turned, and how fast they lose a sound") {

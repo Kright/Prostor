@@ -2,8 +2,9 @@ package me.kright.prostor.examples.drift
 
 import me.kright.gametools.pga3d.Pga3dVector
 import me.kright.prostor.engine.*
+import me.kright.prostor.engine.Gamepad
 import me.kright.prostor.engine.panel.LoadingPanel
-import me.kright.prostor.examples.sounds.{DemoSound, Gamepad, KeyList, WavRun}
+import me.kright.prostor.examples.sounds.{DemoSound, KeyList, WavRun}
 import me.kright.prostor.examples.street.Vienna
 import me.kright.prostor.examples.town.Town
 import me.kright.prostor.model.Placement
@@ -61,9 +62,8 @@ private def thinned(tyre: SmokeKind): SmokeKind = tyre.copy(life = 4.8, rise = 0
 
 /** @param file  of the [[Roadster]]
  * @param tyre  its smoke is made thinner here
- * @param sound null for a silent drive
- * @param pad   without a window it is what a test makes up */
-def playDrift(app: ProstorApp, smoke: Smoke, file: Path, tyre: SmokeKind = SmokeKind.tyre, start: DriftView = DriftView.behind, from: Placement = Placement.id, sound: DemoSound | Null = null, pad: Gamepad = new Gamepad, tuning: CarTuning = CarTuning()): Unit = {
+ * @param sound null for a silent drive */
+def playDrift(app: ProstorApp, smoke: Smoke, file: Path, tyre: SmokeKind = SmokeKind.tyre, start: DriftView = DriftView.behind, from: Placement = Placement.id, sound: DemoSound | Null = null, tuning: CarTuning = CarTuning()): Unit = {
   if (!app.device.physical.discrete) smoke.settings = SmokeSettings.light
   val town = Town.build(app)
   val model = app.load(file)
@@ -83,9 +83,10 @@ def playDrift(app: ProstorApp, smoke: Smoke, file: Path, tyre: SmokeKind = Smoke
   val gear = new GearWindow(app.scene, model)
   val heard = if (sound == null) null else new CarSound(sound.world, gearbox, Town.ground.surface, tuning)
   val hands = new DriverHands
+  val pad = app.input.pad
   // in place of the pad while the menu has it
   val noPad = new Gamepad
-  val menu = if (sound == null || heard == null) null else new DriftMenu(app, sound, heard, pad)
+  val menu = if (sound == null || heard == null) null else new DriftMenu(app, sound, heard)
   val keys = new KeyList(app)
 
   while ((menu == null || !menu.isLeaving) && app.nextFrame()) {
@@ -99,7 +100,6 @@ def playDrift(app: ProstorApp, smoke: Smoke, file: Path, tyre: SmokeKind = Smoke
     }
     // the town is seen at once, and the car goes when its model is there
     loading.draw()
-    if (app.window != null) pad.read(app.input)
     val free = if (menu != null && menu.draw()) noPad else pad
     val asked = hands.controls(app.input, free)
     if (model.isLoaded) {

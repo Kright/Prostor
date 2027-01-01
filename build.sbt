@@ -18,6 +18,7 @@ ThisBuild / publishTo := (if (isSnapshot.value) Some("central-snapshots" at "htt
 val lwjglVersion = "3.4.3"
 val gametoolsVersion = "0.13.2"
 val jsoniterVersion = "2.45.0"
+val jtsVersion = "1.20.0"
 val imguiJavaVersion = "1.92.7.1"
 
 // A module brings the natives that it calls, for both systems, so a program names none: natives/README.md. They are of Compile, though they hold no classes, and modules
@@ -184,7 +185,7 @@ lazy val root = (project in file("."))
       Seq(file)
     }.taskValue,
   )
-  .aggregate(natives, ktxLinux, ktxWindows, vulkan, glfw, glsl, imgui, inspector, model, gltf, scenefile, importer, view, tone, text, sky, stars, sound, voices, acousticsLinux, acousticsWindows, acoustics, smoke, scene, light, raytracing, tracks, loading, engine, monitors, remote, nature, sounds, islands, landscape, street, town, drift, viewer, yard, small, editor, bench)
+  .aggregate(natives, ktxLinux, ktxWindows, vulkan, glfw, glsl, imgui, inspector, model, gltf, scenefile, importer, view, tone, text, sky, stars, sound, voices, acousticsLinux, acousticsWindows, acoustics, smoke, scene, light, raytracing, tracks, loading, engine, monitors, remote, nature, region, osm, scenery, sounds, islands, landscape, street, town, drift, viewer, yard, city, small, editor, bench)
 
 lazy val natives = project
   .settings(commonSettings)
@@ -486,6 +487,38 @@ lazy val nature = project
   )
   .dependsOn(engine % "compile;test->testkit")
 
+lazy val region = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-region",
+    description := "A piece of land as plain data in metres: houses, streets, areas, water, the ground under them, cell by cell, with roofs, bridges and road marks that follow from it.",
+    libraryDependencies ++= Seq("pga3d", "pga3dgeom", "pga2dgeom", "flatarray", "mathutil").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    libraryDependencies += "org.locationtech.jts" % "jts-core" % jtsVersion,
+  )
+  .dependsOn(model)
+
+lazy val osm = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-osm",
+    description := "Real places of OpenStreetMap for prostor-region: fetches a map and heights, reads them, and guesses what a map does not tell.",
+    libraryDependencies ++= Seq("pga3d", "flatarray", "mathutil", "util").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    libraryDependencies += "org.locationtech.jts" % "jts-core" % jtsVersion,
+    libraryDependencies += "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core" % jsoniterVersion,
+    libraryDependencies += "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-macros" % jsoniterVersion % Provided,
+  )
+  .dependsOn(model, region % "compile;test->testkit")
+
+lazy val scenery = project
+  .settings(commonSettings)
+  .settings(
+    name := "prostor-scenery",
+    description := "Draws any region of prostor-region with Prostor: ground, streets, houses, trees, traffic, lamps at night, and the land around it to the horizon.",
+    libraryDependencies ++= Seq("pga3d", "pga3dgeom", "flatarray", "mathutil").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
+    suitesIn(jvms = 3),
+  )
+  .dependsOn(engine % "compile;test->testkit", nature, region % "compile;testkit->testkit", osm % "test->testkit")
+
 // `sbt islands/run`, `sbt "drift/run 20.5"`: examples/README.md
 lazy val islands = (project in file("examples/islands"))
   .settings(exampleSettings)
@@ -501,7 +534,7 @@ lazy val landscape = (project in file("examples/landscape"))
   // its camera by a gamepad
   .dependsOn(engine % "compile;test->testkit", nature, islands)
 
-// no program: what `drift` and `islands` have in common: sound for a player and for the ear, a gamepad, the list of keys
+// no program: what `drift` and `islands` have in common: sound for a player and for the ear, the list of keys
 lazy val sounds = (project in file("examples/sounds"))
   .settings(exampleSettings)
   .dependsOn(engine, sound, acoustics, voices)
@@ -518,7 +551,7 @@ lazy val town = (project in file("examples/town"))
 
 lazy val drift = (project in file("examples/drift"))
   .settings(exampleSettings)
-  .dependsOn(town, street % "compile;test->testkit", engine % "compile;test->testkit", tracks, sounds, voices)
+  .dependsOn(town, street % "compile;test->testkit", engine % "compile;test->testkit", tracks, sounds, voices, sound % "test->testkit")
 
 lazy val viewer = (project in file("examples/viewer"))
   .settings(exampleSettings)
@@ -528,16 +561,24 @@ lazy val yard = (project in file("examples/yard"))
   .settings(exampleSettings)
   .dependsOn(engine % "compile;test->testkit")
 
+lazy val city = (project in file("examples/city"))
+  .settings(exampleSettings)
+  .settings(
+    Compile / run / mainClass := Some("me.kright.prostor.examples.city.city"),
+  )
+  .dependsOn(scenery % "compile;test->testkit", osm % "compile;test->testkit", engine % "compile;test->testkit", nature)
+
 // programs of a file or two, each with a command of its own below; the listings of all documents are compiled by its suites
 lazy val small = (project in file("examples/small"))
   .settings(exampleSettings)
   .settings(
     Compile / run / mainClass := Some("me.kright.prostor.examples.hello"),
+    libraryDependencies ++= Seq("pga3dphysics", "physics1d").map(library => "me.kright" %% s"gametools-$library" % gametoolsVersion),
   )
-  .dependsOn(engine % "compile;test->testkit", sound, acoustics, islands % Test, nature % Test, remote % Test, stars % Test, tracks % Test, voices % Test)
+  .dependsOn(engine % "compile;test->testkit", scenery % "compile;test->testkit", osm, sound, acoustics, islands % Test, nature % Test, remote % Test, stars % Test, tracks % Test, voices % Test)
 
 // `sbt hello`, `sbt "evening .tools/models/Lantern"`
-Seq("hello", "evening", "spheres", "spheresByHand", "gallery", "handles", "screens", "bell", "siren", "headphones", "walls")
+Seq("hello", "evening", "spheres", "spheresByHand", "gallery", "handles", "screens", "bell", "siren", "headphones", "walls", "hills", "fly", "looks", "turbines", "harbour", "quarter", "drive")
   .flatMap(name => addCommandAlias(name, s"small/runMain me.kright.prostor.examples.$name"))
 
 lazy val editor = (project in file("examples/editor"))
@@ -559,4 +600,4 @@ lazy val bench = project
     name := "prostor-bench",
     publish / skip := true,
   )
-  .dependsOn(small, street % "compile->compile,testkit;runtime->runtime", islands, nature, tracks, scene % "compile->testkit", importer % "compile->testkit", light)
+  .dependsOn(small, street % "compile->compile,testkit;runtime->runtime", islands, nature % "compile->compile,testkit;runtime->runtime", tracks, scene % "compile->testkit", importer % "compile->testkit", light)

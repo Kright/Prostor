@@ -1,6 +1,6 @@
 // A vertex with an odd number slides to its neighbour with an even one, and its height with it, till only the cells of the next size are left. All is counted from whole numbers of
 // cells, so patches that share a vertex put it in the same place to the bit.
-vec3 moved(VertexPoint at, GroundOwn own) {
+vec3 moved(VertexPoint at, GroundPaint own) {
   int level = clamp(int(round(log2(push.places.at[at.object].scale / (2.0 * groundFinest)))), 0, groundLevels - 1);
   float cell = 2.0 * groundTexel(level);
   ivec2 c = ivec2(round((vec2(at.origin.xz) + at.place.xz) / cell));

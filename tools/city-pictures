@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Is the city drawn as before, to the bit? Pictures of examples/city, by day and at night, with an empty cache of models and with a full one, and hashes of its meshes and of its nets of lanes.
+#   tools/city-pictures <folder> [<folder of an earlier run>]
+# Leaves in <folder> the pictures, hashes.txt and a copy of the maps, which a later run against it takes; what lay there is deleted. Pictures of maps: not for git.
+# It ends with 0: all is as in the earlier run, or there is none to compare with; 1: something is another one, and is named; 2: it could not be drawn, or other programs have filled the card and nothing can be told.
+# It takes some three minutes on a free machine. The maps are those of ~/.cache/prostor/osm, seven places of `Places`; no server is asked, for no name of one is known to the JVM.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+(($# == 1 || $# == 2)) || { sed -n '2,6s/^# //p' "$0" >&2; exit 2; }
+to=$(realpath -m "$1") against=${2:+against=$(realpath "$2")}
+classpath=$(nice -n 10 sbt --batch -error "export city/Test/fullClasspath" </dev/null 2>/dev/null) || { echo "it does not compile, sbt city/Test/compile says why" >&2; exit 2; }
+classpath=$(tail -n 1 <<<"$classpath")
+mapfile -t jvm <tools/program.jvm
+result=0
+timeout -k 10 1500 nice -n 10 java "${jvm[@]}" -Djdk.net.hosts.file=/dev/null -XX:-UsePerfData -cp "$classpath" me.kright.prostor.examples.city.compareCity "to=$to" ${against:+"$against"} || result=$?
+((result <= 1)) || result=2
+exit $result

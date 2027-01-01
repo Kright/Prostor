@@ -1,6 +1,5 @@
 package me.kright.prostor.examples
 
-import me.kright.gametools.pga3d.Pga3dMotor
 import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.engine.*
 import me.kright.prostor.model.*
@@ -13,7 +12,7 @@ import java.nio.file.Path
 import scala.collection.immutable.ArraySeq
 import scala.util.Using
 
-/** What walls do to sounds: a car drives by and something knocks, in a field, in a street, in a tunnel and behind a house, each with walls and without.
+/** What walls do to sounds: a car drives by and something knocks, in a field, in a street, in a tunnel and behind a house, and one rides in it along walls and posts, each with walls and without.
  * `sbt "walls tunnel"` begins with that one. `--wav folder` writes a file of each place there, without a window and without a sound, and with `--speakers` for who has no headphones. */
 @main def walls(options: String*): Unit = {
   val (run, own) = HeadlessRun.split(options)
@@ -35,8 +34,6 @@ import scala.util.Using
   }
 }
 
-private val standing: Pga3dMotor = Placement.at(0, 1.7, 0).pose
-
 /** the car goes by with walls, comes back without, and both again */
 def recordWalls(place: PlaceToHear, ears: Ears): SoundRecording = Using.resource(new AcousticWorld(AcousticQuality.Usual, ears)) { acoustics =>
   val sound = new SoundWorld
@@ -45,7 +42,7 @@ def recordWalls(place: PlaceToHear, ears: Ears): SoundRecording = Using.resource
   SoundRecording.of(sound, frames = (4 * PlaceSounds.pass * 60).toInt, dt = 1.0 / 60) { (frame, dt) =>
     heard.isWalled = (frame * dt / PlaceSounds.pass).toInt % 2 == 0
     heard.drive(frame * dt)
-    sound.next(dt, standing)
+    sound.next(dt, heard.head, heard.isCut)
   }
 }
 
@@ -90,7 +87,7 @@ def playWalls(app: ProstorApp, sound: SoundWorld, acoustics: AcousticWorld, firs
     app.scene.move(car.root, heard.carPlace)
     // out of sight where there is none
     app.scene.move(lorry.root, if (heard.place.hasLorry) heard.lorryPlace else Placement.at(0, -100, 0))
-    sound.next(dt, standing, isCut = isNext)
+    sound.next(dt, heard.head, isCut = isNext || heard.isCut)
 
     if (hasLines) for (edge <- acoustics.lines.iterator) app.lines.add(edge.a, edge.b, LineColor.yellow)
     app.text.line(s"${heard.place.name.toUpperCase}, ${if (heard.isWalled) "WITH WALLS" else "without walls"}", y = 0.03, size = 0.04)
@@ -100,6 +97,6 @@ def playWalls(app: ProstorApp, sound: SoundWorld, acoustics: AcousticWorld, firs
     app.text.line(s"the knocks  ${sound.explain(heard.knocks)}", y = 0.89, size = 0.02)
     val ears = if (acoustics.ears == Ears.Headphones) "headphones" else "speakers"
     app.text.line(f"H  made for $ears    L  the walls as they are heard    up, down  the volume, ${sound.settings.volume("master")}%.1f    space  a pause", y = 0.94, size = 0.025)
-    app.draw(app.look(standing))
+    app.draw(app.look(heard.head))
   }
 }

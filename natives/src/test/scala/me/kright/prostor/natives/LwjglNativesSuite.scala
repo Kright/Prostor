@@ -1,9 +1,12 @@
 package me.kright.prostor.natives
 
+import org.lwjgl.system.Configuration
 import org.scalatest.funsuite.AnyFunSuite
 
 import java.io.File
+import java.nio.file.attribute.FileTime
 import java.nio.file.{Files, Path}
+import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 /** each run is a process of its own, for natives are loaded once in one */
@@ -35,6 +38,35 @@ class LwjglNativesSuite extends AnyFunSuite {
     }
   }
 
+  test("programs that start at once where nothing is unpacked load whole libraries, all from the folder of the user") {
+    for (_ <- 0 until 2) withCaches { caches =>
+      val processes = Seq.fill(16)(start(caches, all, StartProbe.getClass.getName.stripSuffix("$")))
+      val outputs = processes.map(_.inputReader)
+      for (output <- outputs) assert(output.readLine() == "ready")
+      for (process <- processes) Using.resource(process.outputWriter)(_.newLine())
+      val told = outputs.map(_.readLine())
+      assert(processes.map(_.waitFor()).forall(_ == 0), told)
+      assert(told.distinct.size == 1 && Path.of(told.head).getParent.equals(caches.resolve("prostor")))
+      assert(Using.resource(Files.list(Path.of(told.head)))(_.toList.asScala.map(_.getFileName.toString)).toSet ==
+        Set(".lock", System.mapLibraryName("lwjgl"), System.mapLibraryName("lwjgl_stb")))
+    }
+  }
+
+  test("a library is unpacked anew if it is not whole, and else left as it is") {
+    withCaches { folder =>
+      val name = System.mapLibraryName("lwjgl")
+      val packed = classOf[Configuration[?]].getResource(s"/${NativesFolder.rootOfLwjgl}/$name")
+      val bytes = Using.resource(packed.openStream())(_.readAllBytes())
+      Files.write(folder.resolve(name), bytes.take(100_000))
+      val file = UnpackedLibrary.of(packed, folder)
+      assert(file.equals(folder.resolve(name)) && Files.readAllBytes(file).sameElements(bytes))
+      Files.setLastModifiedTime(file, FileTime.fromMillis(1_000_000))
+      UnpackedLibrary.of(packed, folder)
+      assert(Files.getLastModifiedTime(file).toMillis == 1_000_000)
+      assert(Using.resource(Files.list(folder))(_.count) == 1)
+    }
+  }
+
   test("programs with the same jars share a folder, wherever the jars lie") {
     def name(jars: String*): String =
       NativesFolder.nameOf(jars.map(jar => java.net.URI(s"jar:file:$jar!/${NativesFolder.rootOfLwjgl}").toURL))
@@ -62,14 +94,18 @@ class LwjglNativesSuite extends AnyFunSuite {
   }
 
   private def probe(caches: Path, classPath: Seq[String]): String = {
-    val java = Path.of(System.getProperty("java.home"), "bin", "java").toString
-    val builder = new ProcessBuilder(java, "--enable-native-access=ALL-UNNAMED", s"-Djava.io.tmpdir=$caches", "-XX:-UsePerfData",
-      "-cp", classPath.mkString(File.pathSeparator), "me.kright.prostor.natives.NativesProbe").redirectError(ProcessBuilder.Redirect.DISCARD)
-    builder.environment.put("XDG_CACHE_HOME", caches.toString)
-    builder.environment.put("LOCALAPPDATA", caches.toString)
-    val process = builder.start()
+    val process = start(caches, classPath, NativesProbe.getClass.getName.stripSuffix("$"))
     val text = new String(process.getInputStream.readAllBytes()).trim
     process.waitFor()
     text
+  }
+
+  private def start(caches: Path, classPath: Seq[String], main: String): Process = {
+    val java = Path.of(System.getProperty("java.home"), "bin", "java").toString
+    val builder = new ProcessBuilder(java, "--enable-native-access=ALL-UNNAMED", s"-Djava.io.tmpdir=$caches", "-XX:-UsePerfData",
+      "-XX:-CreateCoredumpOnCrash", s"-XX:ErrorFile=$caches/crash", "-cp", classPath.mkString(File.pathSeparator), main).redirectError(ProcessBuilder.Redirect.DISCARD)
+    builder.environment.put("XDG_CACHE_HOME", caches.toString)
+    builder.environment.put("LOCALAPPDATA", caches.toString)
+    builder.start()
   }
 }

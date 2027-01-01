@@ -52,5 +52,6 @@ Surface surface(SurfacePoint at, MaterialRow row, DeckOwn own) {
   s.color = mix(border, asphaltColor(own.asphalt, soil, noise, across, own.halfWidth, own.kind == deckLined ? width : 0.0, isFine), isRoad);
   s.roughness = mix(s.roughness, asphaltRoughness, isRoad);
   s.normal = normalize(n + isRoad * asphaltRelief * 0.15 * levelLean(soil.xy));
+  s.evenNormal = n;
   return s;
 }

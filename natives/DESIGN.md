@@ -19,7 +19,7 @@ For who changes the module; how to use it is in `README.md`.
     They change only with libktx or with our way to build it: `tools/ktx-natives` writes them anew, and `KtxNatives.build` gets a new number.
   - `lwjgl-ktx` has the hashes of LWJGL's libraries beside its Java classes, and to another library LWJGL prints `Incompatible Java and native library versions`. `LwjglNatives.load` switches that check off while ours is loaded.
     A `.sha1` in our jar would not help, for the one beside the classes is the one believed, and in a program packed into one jar the two would be at one path. Now no path is in two jars.
-  - An old libktx in the caches is not taken for the new one: the folder has another name, by `KtxNatives.build`, and where it has not, in a program of one jar, LWJGL compares the bytes and unpacks again.
+  - An old libktx in the caches is not taken for the new one: the folder has another name, by `KtxNatives.build`, and where it has not, in a program of one jar, the bytes are compared and it is unpacked again.
 - **What does not load is a `NativesException`** with the line for `build.sbt`. LWJGL says `Failed to locate library: liblwjgl.so`, and whoever asked first was blamed: once the driver of Vulkan.
 - **LWJGL reaches memory through FFM** (decision 11a): by itself it takes `sun.misc.Unsafe`, and Java 25 warns of that in four lines. It chooses once, with its first `MemoryStack`, struct or library, so
   `LwjglNatives.prepare` stands before the first of them. A jar without its classes for Java 25, repacked without `Multi-Release: true`, has only `Unsafe` and is left with it.
@@ -29,5 +29,11 @@ For who changes the module; how to use it is in `README.md`.
   settings lie beside those of others, where one file name means one file. `UserFolders.ofEngine` is `prostor`, common to all programs: natives and prepared models are the same for each.
 - **They are unpacked into the caches of the user**, `~/.cache/prostor/lwjgl-…`, not into the common temporary folder, where another user of the machine could put theirs before. A program that has
   named a folder by `-Dorg.lwjgl.system.SharedLibraryExtractPath` or `…ExtractDirectory` keeps it. After the first class of LWJGL with natives it is too late, and each struct is one.
+- **We unpack, not LWJGL** (`UnpackedLibrary`: aside, then one move). Its `SharedLibraryLoader` tries a folder by writing an empty file under the name of the library, and copies the library in under that name; another process
+  that starts meanwhile loads half of it and dies of SIGBUS, or the file goes from under it, and it takes `lwjgl_<user>` in the common temporary folder. Of 80 starts, 16 at once with an empty folder, 17 died and 22 went there. Now it finds each library whole, by its
+  CRC, and writes none. ImGui and Steam Audio are unpacked by the same code: on Windows, where a library that runs keeps its name, the slower of two programs failed at its move (by the code, not seen).
+  - Where a library is there already LWJGL tries the folder by a file `.lwjgl.test`, one name for all: who deletes it second goes to the temporary folder, 10 of 160 starts. So its core is loaded under a lock of the file system, which dies with its process;
+    a folder without locks, or a lock held for 3 s, is passed over, and then only that is left. With both, 696 starts by 12 and by 16 had no fault.
+  - A program that names `…ExtractDirectory` has LWJGL's own way, with its fault.
 - **A folder is shared only by programs that bring the same natives**: its name ends with a number made of the names of their jars, where `KtxNatives.build` stands for the version in ours, or each snapshot of the engine would leave a folder. LWJGL loads what lies in its folder though the class path has it not, so
   with one folder for all, what an author forgot was found on their machine, where another program had left it, and not on the player's. 18 MB a folder; an old one may be deleted.

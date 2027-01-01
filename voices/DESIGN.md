@@ -16,7 +16,7 @@ For who changes the module; how to use it is in `README.md`. The bricks, `PulseT
 
 ## 2. A level is what is heard
 The gain of three ducts with any cylinders, rings and noises has no formula, so `EngineSound` and `PropellerSound` are measured: a quarter of a second at the limit under full load, on the thread that makes the value, never on that of the mixer. 1.9 ms for four cylinders, 2.5 for eight, up to 60 for the first one of a program.
-It is kept in the value itself. The levels hold within 0.7 dB, for one cylinder to eight. A tyre and a wind need no measure: their noises have a mean square of 1 and their squeal a formula; what the silencer takes, 2 dB of rolling and rubbing, is told and not made good.
+It is kept in the value itself. The levels hold within 0.7 dB, for one cylinder to eight. A tyre and a wind need no measure: their noises have a mean square of 1 and their squeal a formula; what the silencer takes, 2 dB of rolling and rubbing and 1 of a wind, is told and not made good.
 
 ## 3. Firings that are told
 `fired(cylinder, share)` goes into `PulseShares` of `sound`: 8 places for each cylinder, written by the loop, read by the mixer, with no lock. The voice does not know when a firing was: a frame brings a whole bundle of them, some blocks late, and to play them at their times would need a delay as long as the worst frame.
@@ -39,8 +39,23 @@ It is kept in the value itself. The levels hold within 0.7 dB, for one cylinder 
   **Its sign is not free**: as the firings came it took 0.7 dB from the low tone of the exhaust, the other way round it adds as much. In the seat 0.9 dB at 63 Hz and 0.7 at 125 by 66 dB, 1.5 and 1.1 by 70; 68 is taken. It lies 12 dB under all the rest in its strongest third of an octave on the median, and over it for a tenth of the time, at the half orders, where the exhaust has little.
 - **The sides of the exhaust**, `Directivity.pipe`: nothing below, 10 dB above 1500 Hz, where a wave is as long as a pipe of 7 cm is round. For who stands aside its 1 to 8 kHz are 2 dB softer as the car comes and passes, of all the car 0.1 to 0.2; an idle loses 2 above 1 kHz, there and in the seat.
   With 2 dB of the lows taken too the idle in the seat was 1.8 dB softer; with 12 dB from 800 Hz on its highs lost 3.6, and what hisses lay only 15 dB under them.
-- **What a street answers to the seat**, `echoDb`, 6 in `drift`, chosen between what is known of engines, 0 to 5 dB softer in an open seat than outside, and of tyres, 8 to 16. The street of the gate comes 9 to 11 dB under the car itself, 15 to 17 without; the open square 24 under, 30 without.
-  In a tunnel, 12 m wide, what comes back is 2 to 7 dB over the car itself, and all of it 3.5 dB louder than without; the limiter does nothing. From 9 to 12 dB what comes back no longer grows by all of it: the slow `Compressor` holds it.
+- **How loud a car is outside and in its open seat**, dB(A). Tyres by CNOSSOS-EU, table F-1, power less 25.5 dB for 7.5 m over hard ground: 72, 82, 88 at 50, 100, 150 km/h. Ours were 60, 69, 74 and are 73, 82, 87. The engine by CNOSSOS 65, 71, 76, a mean of all driving; ours 57 to 64 rolling along, 71, 74, 75 under full throttle; small roadsters pass the drive-by of UN R51 with 68 to 70, tyres and all, the loudest class may have 75.
+  In the seat the tyres are 70, 79, 85, as before. By the paths round the sills (Kurze and Anderson, a thin edge) 14 to 18 dB are lost, which gives a real one 70, 80, 86; so 15.7 dB agree from both sides. The exhaust would lose 14 behind the body, but by tests of a small roadster its driver has 84 to 90 under full throttle, ours 87 at 100 km/h: the intake and the floor make up for it, so the engine has no such number. Up to 5 dB either way for it are 0.5 beside a wall.
+- **The wind in an open seat**, windows down, dB(A), of all that is heard there: [two cars of a study](https://www.ingenieur.de/fachmedien/laermbekaempfung/maschinenlaerm/gehoerbelastungen-beim-cabrio-fahren/) 82.5 to 85.5 from 80 to 120 km/h; seven of Michael and others, quoted there, 87, 88 and 89 at 80, 96 and 112; Mikulec and others 85, 88 and 90 at 89, 105 and 121. Ours: the wind alone 72, 81, 85, 89, 93 at 50, 80, 100, 120, 150, with tyres and an engine that rolls along 75, 82, 86, 90, 94.
+  **At 50 and 150 no measurement was found**: they come by the law. For wind at the ears of motorcyclists it is 15.5 dB for twice the speed above 25 m/s ([Lower and others](https://generic.wordpress.soton.ac.uk/isvr-new/wp-content/uploads/sites/422/2022/07/inter96mc.pdf)), for dipoles in theory 18; the cars above rise by less, for the noise of the traffic is in them. 13.5 is taken, `power` 2.25.
+  **Its spectrum**: that study tells of C − A of 15 to 20 dB, and of the strongest thirds of an octave under 100 Hz. Ours has 15 and the octave of 63 Hz. It was 2, a hiss as strong as its rumble. The slope above, 6 and 11 dB for the octaves up to 500 Hz, 4 up to 2000, 10 beyond, is chosen to give that number, not measured.
+- **What it does to the rest.** In the seat an engine that rolls along lies 3 dB(A) under the wind at 50 km/h, 9 at 80 and 13 at 100; by its best third of an octave it is heard up to about 100. Under full throttle it is over the wind up to about 110, and heard at 150 too. Behind the car the tyres have 75, 84, 89 at 50, 100, 150: over an engine that rolls along at any speed, over one that pulls from about 60 on, but its low tones come through up to 120 and 150.
+- **What a street answers to the seat**: one number for all of the car, 6, was too much for the engine and 10 too little for the tyres. The street of the gate comes 7.5 dB under the car.
+  At 100 km/h beside a wall, dB(A) over the open field, on the mean, of posts the most in a hundredth of a second:
+
+  | | rolls along | without wind | full throttle | without wind |
+  |---|---|---|---|---|
+  | a wall 3 m away | 2.6 | 6.0 | 1.8 | 2.8 |
+  | houses on both sides, 8 m | 1.9 | 4.7 | 1.3 | 2.1 |
+  | a tunnel | 7.0 | 11.8 | 5.6 | 7.4 |
+  | posts 2 m away | 2.5 | 5.7 | 2.0 | 3.2 |
+
+  Image sources by hand give 1.8 and 1.2 beside the wall, 4.5 and 1.9 without wind: ours mirrors the four tyres from one place, that of the loudest.
 - **What hisses is not always what one hears hissing.** It was taken for the exhaust. But the wheels that spin rubbed as soon as the pedal went down: from 5 to 16 kHz, by the curve A, their rubbing had −42 dB and their rolling −48, all the noise of the engine −51, the squeal −65.
   The engine needed its silencers and no more: its noise lies 13 to 18 dB under its tones, and less of it makes an organ.
 
@@ -57,11 +72,11 @@ It is kept in the value itself. The levels hold within 0.7 dB, for one cylinder 
 - Temperature and wear are one number, `tone`, for the same reason: no law of them is known here.
 - Rolling goes by the octaves of CNOSSOS, the method of the EU for noise maps: 13 dB less at 4 kHz than at 1, 23 at 8, and by 9 dB for twice the speed.
 - A knock is as long as the way to the next stone up to 11 cm, the foot of a tyre, and no longer: seams 5 m apart were swells and no knocks.
-- The wind is two noises, for one alone sits in the middle of the head.
+- The wind is two noises, for one alone sits in the middle of the head. Its rumble goes through a silencer of its own at 200 Hz: a band of noise loses 6 dB an octave, and its upper end was louder than the rush.
 - The slap of a propeller goes by the fifth power of the speed of its tips and gets shorter with it.
 
 ## 7. What it costs
-At 48 kHz, of a core, and µs for a block of 5.3 ms: an engine of four 0.75 %, 40; of eight 1.02 %, 55; a diesel 0.86 %, 46; an exhaust alone 0.36 %, 19; a tyre 0.55 %, 30; gears 0.33 %, 18; the wind 0.17 %, 9; a propeller 0.19 %, 10. Beside others on all cores half as much more. `VoicesSpeedSuite` tells them.
+At 48 kHz, of a core, and µs for a block of 5.3 ms: an engine of four 0.75 %, 40; of eight 1.02 %, 55; a diesel 0.86 %, 46; an exhaust alone 0.36 %, 19; a tyre 0.55 %, 30; gears 0.33 %, 18; the wind 0.25 %, 13; a propeller 0.19 %, 10. Beside others on all cores half as much more. `VoicesSpeedSuite` tells them.
 
 ## 8. Weighed and left
 | What | Why not |

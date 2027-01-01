@@ -16,6 +16,7 @@ Reflector surfaceReflector(Surface s, SurfacePoint at, float roughness, out floa
     r.lobe *= 1.0 - s.transmission;
     r.bounces *= 1.0 - s.transmission;
   }
+  r.evenNormal = s.evenNormal;
   r = withLightThrough(r, s.diffuseTransmission, s.diffuseTransmissionColor);
   return withRoughBase(r, s.diffuseRoughness);
 }

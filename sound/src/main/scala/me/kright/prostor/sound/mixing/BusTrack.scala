@@ -6,7 +6,15 @@ import me.kright.prostor.sound.SoundBlock
 private[sound] final class BusTrack {
   private[mixing] val left: Array[Float] = new Array[Float](SoundBlock.frames)
   private[mixing] val right: Array[Float] = new Array[Float](SoundBlock.frames)
-  private[mixing] val chain: EffectChain = new EffectChain
+  private val chain: EffectChain = new EffectChain
+  /** 0 while no bus has this place */
+  private[mixing] var run = 0
+  /** the index of the bus it goes into */
+  private[mixing] var parent = 0
+  /** and of the one it went into, until `share` is 1; else -1 */
+  private[mixing] var before = -1
+  /** of `parent`, the rest is that of `before` */
+  private[mixing] var share = 1.0
   /** somebody has added to it since the last block */
   private[mixing] var isTouched = false
   private[mixing] var gain = 1.0
@@ -19,6 +27,23 @@ private[sound] final class BusTrack {
   @volatile var power = 0f
 
   def fault: String | Null = chain.fault
+
+  private[mixing] def begin(run: Int, parent: Int): Unit = {
+    this.run = run
+    this.parent = parent
+    before = -1
+    share = 1
+    chain.clear()
+    chain.fault = null
+    gain = 1
+    isNew = true
+    quiet = BusTrack.tail
+    peak = 0
+    power = 0
+  }
+
+  /** what goes into it comes out as it is, and in one place */
+  private[mixing] def isPlain: Boolean = chain.isEmpty && gain == 1 && before < 0
 
   /** its effects and its volume; then it is empty for the next block
    *
@@ -35,6 +60,10 @@ private[sound] final class BusTrack {
     if (quiet > BusTrack.tail) {
       peak = 0
       power = 0
+      if (table.isBusClosed(index)) {
+        chain.clear()
+        gain = 1
+      } else chain.settle()
       return false
     }
 
@@ -55,6 +84,12 @@ private[sound] final class BusTrack {
       parent.right(i) += right(i)
       i += 1
     }
+    parent.isTouched = true
+  }
+
+  private[mixing] def addTo(parent: BusTrack, from: Double, until: Double): Unit = {
+    Samples.addTo(parent.left, left, from, until)
+    Samples.addTo(parent.right, right, from, until)
     parent.isTouched = true
   }
 

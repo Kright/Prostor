@@ -13,6 +13,9 @@ It is **not** a whole game engine: it has no physics, sound is a library beside 
 ![A small plane over islands at sunset](docs/pictures/islands.jpg)
 *The example `islands`: land, sea, woods and the plane are made in code, the clouds have a volume, the colours come from the hour and the air. **To see the engine, begin with it: `sbt islands/run`** ("Try it").*
 
+[![Belgrade, a square with a ring of cars, old and new houses to the hills](docs/pictures/city.jpg)](examples/city/README.md)
+*The example [`city`](examples/city/README.md): **any place of the Earth out of OpenStreetMap**, here Belgrade, `sbt "city/run at=belgrade"`. Houses, trees and cars are made in code. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright); heights: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) by Mapzen on AWS, of SRTM, 3DEP, EU-DEM and other sources.*
+
 | | | |
 |---|---|---|
 | ![above the clouds](docs/pictures/clouds.jpg) | ![stars over a plane](docs/pictures/stars.jpg) | ![the shore in polished wings](docs/pictures/reflections.jpg) |
@@ -20,7 +23,7 @@ It is **not** a whole game engine: it has no physics, sound is a library beside 
 | ![a street at night](docs/pictures/night.jpg) | ![smoke of tyres](docs/pictures/drift.jpg) | ![the editor](docs/pictures/editor.jpg) |
 | **Lamps with shadows, and rays.** `drift 23`, the street to the church | **Smoke of tyres** that the low sun shines through. `drift 19.5` | **The editor.** `editor/run examples/yard/blockout.jsonl` |
 
-The whole commands are in "Try it". All pictures are frames of the engine, made smaller and not touched otherwise. The roadster is a file of [`drift`](examples/drift/README.md); all else is made in code.
+The whole commands are in "Try it". All pictures are frames of the engine, made smaller, without the frame of a window, and not touched otherwise. The roadster is a file of [`drift`](examples/drift/README.md); all else is made in code, the city by its map.
 
 ## Made to be used by agents
 `docs/wishes.md` goes from a wish to a line of code, `docs/faults.md` from what looks wrong to its cause; their lines are compiled by tests. A game runs without a window into a PNG. Errors and `app.explain(node)` say in words what is wrong, scenes are files of text.
@@ -136,6 +139,7 @@ In this order, only as far as needed.
 | [`engine/README.md`](engine/README.md) | the upper layer; its sections 1 to 3 are all that most games call |
 | [`examples/README.md`](examples/README.md) | programs to run and to copy from, a folder each; `islands` is a whole game |
 | [`examples/editor/README.md`](examples/editor/README.md) | to look at a model, to build a scene |
+| [`region`](region/README.md), [`osm`](osm/README.md), [`scenery`](scenery/README.md) | **experimental**, calls may change: a piece of land as data, any place of the Earth as such data, and what draws it, `sbt "fly 50.0865,14.4114"` |
 | `README.md` of a module | when a line of `wishes` leads there: [`model`](model/README.md), [`sky`](sky/README.md), [`scene`](scene/README.md), [`light`](light/README.md), [`smoke`](smoke/README.md), [`loading`](loading/README.md), [`tracks`](tracks/README.md), [`nature`](nature/README.md), [`tone`](tone/README.md), [`text`](text/README.md), [`view`](view/README.md) for shaders of your own |
 
 **Not for who makes a game**: every `DESIGN.md`, `docs/decisions.md`, `docs/worlds.md` and `docs/meshlets.md`: they are for who changes the engine.

@@ -76,7 +76,7 @@ final class ProstorApp(val title: String,
                        windowHints: () => Unit = () => (),
                        hasDesktop: Boolean = true,
                        lods: LodRule[?] | Null = null,
-                       types: ArraySeq[MaterialType[?]] = ArraySeq.empty,
+                       val types: ArraySeq[MaterialType[?]] = ArraySeq.empty,
                        readers: ArraySeq[ModelReader] = ArraySeq.empty,
                        sceneLimits: VulkanDevice => (SceneLimits | Null) = _ => null,
                        hasRays: Boolean = false,
@@ -93,7 +93,8 @@ final class ProstorApp(val title: String,
   /** of files, by the endings of their names: those that the app was given, then glTF; for a tool and a [[LeveledModel]] too */
   val modelReaders: ModelReaders = new ModelReaders(readers *)
   private val own = new CloseableScope
-  private[engine] val isAtOnce = headless != null && headless.loadsAtOnce
+  /** a run without a window where all is there as soon as it is asked for, so two runs are the same */
+  val isAtOnce: Boolean = headless != null && headless.loadsAtOnce
   private val works = new LoopWorks(executor, isAtOnce)
   /** helps the [[scene]] and its [[lights]] */
   private val ofScenes: Executor = if (isAtOnce) _.run() else executor

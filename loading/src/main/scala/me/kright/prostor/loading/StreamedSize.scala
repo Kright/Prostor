@@ -9,7 +9,9 @@ import scala.collection.immutable.ArraySeq
  * @param images    each once; other models may have the same
  * @param materials rows
  * @param objects   where it stands once */
-private[loading] final case class StreamedSize(geometry: GeometrySize, images: ArraySeq[StreamedImage], materials: Int, objects: Int) derives CanEqual
+private[loading] final case class StreamedSize(geometry: GeometrySize, images: ArraySeq[StreamedImage], materials: Int, objects: Int) derives CanEqual {
+  def inScene: SceneSize = SceneSize(geometry, images.map(_.bytes).sum)
+}
 
 
 /** @param content by which the scene knows equal images, those with as many levels */

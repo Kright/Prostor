@@ -68,7 +68,7 @@ if (tree.show() && !isStanding) {                      // drawn so from the next
 }
 ```
 - **The grain** is what a pixel covers, in metres of the model at its own scale; 0 is all of it, and `tree.grain` tells what is shown. A mesh has the coarsest version that errs by less where it is drawn the largest, and those after
-  it; an image has its levels from the first whose texels are no smaller than the grain, and never less than 128 texels. So a picture may be softer than that of the whole model by up to a level of an image: who minds asks for half
+  it; an image has its levels from the first whose texels are no smaller than the grain, in the version of a mesh that spreads it the widest, and never less than 128 texels. So a picture may be softer than that of the whole model by up to a level of an image: who minds asks for half
   the grain, at four times the memory of images.
 - **`tree.model`, its nodes and its materials stay the same objects.** Move, hide, paint, add and remove between `prepare` and `show` as at any time: what is prepared are bytes alone, and they come to the model as it stands then. After
   `tree.close()` there `show` does nothing and all is given back.
@@ -82,6 +82,7 @@ if (tree.show() && !isStanding) {                      // drawn so from the next
 - **What it costs** (RTX 4080 with a Ryzen 5950X, `LeveledModelBenchmark`): `island_tree_01` of `tools/models` takes 102 MB whole and 0.8 MB more than its coarsest at a grain of 0.1 m; `prepare` 82 and 0.5 ms, `show` 0.5 and
   0.03. `show` for 300 meshes and 100 images at 1000 places, among 100 000 other objects, 0.3 ms, 1.6 if another model has the same meshes, 13 the first time in a program, before HotSpot knows it (`SceneLevelsBenchmark`).
 
+## A world of parts
 **A world larger than the memory**: `WorldStreamer` brings the parts of the program into the scene and takes them away (`docs/worlds.md`). An example is in [`engine/README.md`, 3](../engine/README.md#3-the-scene-and-its-models).
 - **A `WorldPart`** is a name, a box in the world around all of it, and what stands there: `PartFile(file, places)`, where a `ModelSource` may be in place of the file (`import/README.md`), and `PartModel(place)(make)`, a model that the program makes on another thread, each time and whole. How fine it is follows from the nearest point
   of the box. **A file is on the card once**, however many parts name it, as fine as the nearest of them needs.
@@ -95,8 +96,41 @@ if (tree.show() && !isStanding) {                      // drawn so from the next
 - **How fine** is `world.rule`, a `StreamRule`: `GrainByPixels(seenTo = 20_000, pixels = 1)`, `WholeWithin(radius)`, or your own. `part.isKept = true` is whole at any distance: what an editor works on. `part.remake()` makes or reads a part anew,
   and what stood is shown until then; then all its nodes are others, and it is in `arrived` again, and so is each part that shares a file with it.
 - **A file that cannot be read** is thrown by the next `follow` as a `ModelException`, or taken by `world.onFailure((part, why) => …)`; `part.failure` is the same. The rest of its part stands, and `part.remake()` tries again. A prepared model that is spoilt is made anew without a word.
+- **A brick that puts parts of its own into the world of a program** leaves its rules alone: `world.add(part, rule)` has a rule of its own, `part.onFailure(why => …)` what of it fails, and `mostSeconds` of a `CellWorld` the time it needs. `world.onFollow(() => …)` is called at the end of each `follow`, whoever calls it, for there `arrived` and `left` are whole; what it gives is closed to stop that.
 - **The time of the loop**: `follow` changes the scene till `world.mostSeconds`, 0.0005, are over, one thing after another, and the first in each frame goes on in any case. What is wanted is reckoned on another thread. Nothing is allocated in a frame when nobody moves. `app.world` takes 0.1 s the first time, for a small model comes and goes there: else Java
   loads the code of it within a frame, 4 to 6 ms where it is 1 now. Ask for it before the loop. Measured by `WorldStreamerBenchmark`: a world of 400 parts takes 0.01 ms a frame.
 - **Prepare the files beforehand** (`import/README.md`): the first time a file is met it takes seconds.
 - **`sceneLimits`** are needed, and `app.world` is refused without them: nothing refuses at the end of the memory, and buffers that double make long frames. More images than 16 384 want `VulkanNeeds.textures`.
 - Without a window `follow` returns when all is there, so that two runs are the same.
+
+## A world made by a function
+`CellWorld` draws a world that nobody could list: a function tells what stands in a square of ground, and it is asked for small squares around the eye and for ever wider ones far away. Hills over 300 × 300 km (`sbt hills`, `sbt "hills forms"`), 870 squares for the 360 000 of 500 m that there are:
+```scala
+val land = new HillLand(hasForms)                       // heights as a function of the place, and the mesh of a square of them
+val cells = CellRange.around(west = -150_000, north = -150_000, east = 150_000, south = 150_000, side = 500)
+val world = new CellWorld(app.world, "hills 1", cells, CellForm.doubling(side = 500, most = 32_000), box = land.box)((cell, form) =>
+  ArraySeq(PartModel(Placement.at(cell.middleX, 0, cell.middleZ))(land.model(cell))))
+```
+![hills, each size of a square in a colour of its own](../docs/pictures/hills.jpg)
+
+Then `world.follow(viewpoint)` once a frame. It stands in `app.world` and is closed with it; that `follow` serves all that stands there, your own parts too, so call one of the two.
+```scala signatures
+new CellWorld(streamer, key, cells, finest, isDivided = _ => true, box = CellWorld.flat)(things)   // the three functions are pure, and called by many threads
+CellForm(side, until = Double.PositiveInfinity, together = 1, isCached = false, name = "")   // wanted `until` so many metres from the eye; a list of them has the finest first
+CellForm.doubling(side, most, isCached = false)        // each side twice the one before, wanted to seven times its own
+world.shareOfAll; world.shareOfFiner; world.isSettled  // 0 to 1, for a loading screen
+world.arrived; world.left                              // `CellSquare`: `cell`, `form`, `nodes`, of the last `follow`
+world.squares; world.count(form); world.coarser
+world.forms                                            // others may be put there between two frames, of another `until`
+world.onFailure((cell, form, why) => …)                // else the next `follow` throws it
+```
+- **Each place is seen in one square**, never in two and never in none once the first is there: a square gives way when all the finer ones in it have come, and is back before they go. Until then the coarser one is seen. The coarsest are made first, those near by before the others.
+- **What is made**: a `PartModel`, or a `PartFile` for what repeats, a tree, a post. A square that is told empty costs nothing; `isDivided` false, for open sea, says that finer ones have no more to show, and they are not asked for.
+- **Several forms may have one side**: near a street with its kerbs, from afar its houses alone. Give them a `name`, and look at it in `things`.
+- **`together = 4`** makes 4 × 4 squares by one task as one model with few parts, each still shown alone: for small squares that reach far. **`isCached`** keeps them on the disk: for what takes longer to make than to read; another `key` for all that `things` makes otherwise. In both all is `PartModel`, each at one place; a `PartFile` is refused.
+- **Between two sizes** the edges do not meet: let the border of a square go straight down for a step of its net, as `HillLand` does.
+- **`limits = LodLimits(most = 1)`** for the mesh of a square: the wider square is its coarser version, and with others these hills take minutes and not a quarter of one.
+- **The box** is what the distance is taken to: a square with a mountain says so, for all that stands beyond 50 m over the zero.
+- **When memory is short** all forms but the coarsest end nearer, `world.coarser` times, at most 4, and reach out again when there is room.
+- **Threads**: while the coarsest come for the first time it asks the executor for up to ten tasks, two cores left free, later for a quarter of the cores.
+- **The price**: with sides that double some 200 squares each, 1000 to 1500 in all, however large the world is, and as many places in the tables of the scene for each part of a square. Nothing is allocated in a frame when nobody moves.

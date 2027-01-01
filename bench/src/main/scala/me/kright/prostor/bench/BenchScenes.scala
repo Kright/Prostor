@@ -4,7 +4,7 @@ import scala.collection.immutable.ArraySeq
 
 /** all scenes; a new one stands in the file of those like it */
 object BenchScenes {
-  val all: ArraySeq[BenchScene] = StreetScenes.all ++ TownScenes.all ++ DriveScenes.all ++ CloudScenes.all ++ LampScenes.all ++ SunScenes.all ++ NightScenes.all ++ RayScenes.all ++ SmokeScenes.all ++ PartScenes.all ++ TrackScenes.all ++ WorldScenes.all ++ IslandsScenes.all ++ LayoutScenes.all ++ CardScenes.all ++ RoadScenes.all ++ DenseScenes.all ++ GlassScenes.all ++ GroundScenes.all ++ GrassScenes.all ++ WoodScenes.all ++ WaterScenes.all
+  val all: ArraySeq[BenchScene] = StreetScenes.all ++ TownScenes.all ++ DriveScenes.all ++ CloudScenes.all ++ LampScenes.all ++ SunScenes.all ++ NightScenes.all ++ RayScenes.all ++ RayGroundScenes.all ++ SmokeScenes.all ++ PartScenes.all ++ TrackScenes.all ++ WorldScenes.all ++ IslandsScenes.all ++ LayoutScenes.all ++ CardScenes.all ++ RoadScenes.all ++ DenseScenes.all ++ GlassScenes.all ++ GroundScenes.all ++ GrassScenes.all ++ WoodScenes.all ++ WaterScenes.all ++ RegionScenes.all
   require(all.map(_.name).distinct.size == all.size, s"two scenes of one name among ${all.mkString(", ")}")
 
   /** @param names of scenes as they are; empty for all that have one with meshlets

@@ -191,7 +191,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
       val far = Math.min(outward(place), 1.0)
       // deep in the crown and under a clump it is darker
       val shade = if (isSpruce) 0.9 else (0.20 + 0.80 * Math.pow(far, 1.8)) * (0.84 + 0.16 * clump.y) * (0.78 + 0.22 * b)
-      to.point(place, crown * 0.75 + clump * 0.75 + up * 0.35 + twig.across * (if (isFolded) 0.5 * (a - 0.5) else 0), if (kind.habit == PlantHabit.Bare) PlantAtlas.bare(a, b) else PlantAtlas.leafy(twig.picture, a, b), times(twig.tint, shade))
+      to.point(place, crown * 0.75 + clump * 0.75 + up * 0.35 + twig.across * (if (isFolded) 0.5 * (a - 0.5) else 0), if (kind.habit == PlantHabit.Bare) PlantAtlas.bare(a, b) else PlantAtlas.leafy(twig.picture, a, b), twig.tint * shade)
     }
 
     val outline = outlines(twig.picture)
@@ -215,7 +215,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
         val far = Math.min(out.norm / (kind.crownRadius * Math.max(1 - level, 0.1)), 1.0)
         val shade = (0.18 + 0.82 * Math.pow(far, 1.4)) * (if (wing == 2) (if (isEdge) 0.45 else 0.7) else if (isEdge) 0.9 else 1.0)
         val normal = (if (out.norm < 0.02) up else out.normalizedByNorm) * 0.8 + up * (if (wing == 2) 0.15 else 0.75) + (if (wing == 2) Pga3dVector(0, 0, 0) else aside * 0.35)
-        to.point(place, normal, PlantAtlas.leafy(fan.picture, if (isEdge) (if (wing == 0) 0.0 else 1.0) else 0.5, t), times(fan.tint, shade))
+        to.point(place, normal, PlantAtlas.leafy(fan.picture, if (isEdge) (if (wing == 0) 0.0 else 1.0) else 0.5, t), fan.tint * shade)
       }
 
       var (on, edge) = (point(0, isEdge = false), point(0, isEdge = true))
@@ -243,7 +243,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
       // the bark of a pine is grey below and red above
       val old = if (kind.habit == PlantHabit.Pine) 1 - Math.clamp((height - 0.15) / 0.3, 0.0, 1.0) else 0.0
       val aged = LinearColor(1 - 0.45 * old, 1 - 0.18 * old, 1 - 0.05 * old)
-      times(aged, (if (height < 0.02) 0.7 else 1) * (1 - (if (kind.habit == PlantHabit.Bare) 0 else 0.5) * underCrown))
+      aged * ((if (height < 0.02) 0.7 else 1) * (1 - (if (kind.habit == PlantHabit.Bare) 0 else 0.5) * underCrown))
     }
   }
 
@@ -251,7 +251,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
     val last = bough.line.length - 1
     // of a birch only the trunk is white
     val color = if (kind.isWhite) LinearColor(0.17, 0.125, 0.10) else LinearColor(0.85, 0.85, 0.85)
-    addTube(to, bough.line, sides)((i, _) => bough.radius * (1 - 0.75 * i / last))(i => times(color, if (kind.habit == PlantHabit.Bare) 1 else 0.35 + 0.55 * Math.min(outward(bough.line(i)), 1)))
+    addTube(to, bough.line, sides)((i, _) => bough.radius * (1 - 0.75 * i / last))(i => color * (if (kind.habit == PlantHabit.Bare) 1 else 0.35 + 0.55 * Math.min(outward(bough.line(i)), 1)))
   }
 
   private def addTube(to: PlantMesh, line: Array[Pga3dPoint], sides: Int)(radius: (Int, Double) => Double)(color: Int => LinearColor): Unit = {
@@ -292,5 +292,4 @@ private[nature] object PlantGrower {
     line(i) + (line(i + 1) - line(i)) * (at - i)
   }
 
-  private def times(color: LinearColor, factor: Double): LinearColor = LinearColor(color.r * factor, color.g * factor, color.b * factor)
 }

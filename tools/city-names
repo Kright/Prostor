@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# Makes the list of cities of prostor-osm (osm/DESIGN.md, "Cities by name") out of "Populated Places" of Natural Earth, public domain:
+# https://naciscdn.org/naturalearth/10m/cultural/ne_10m_populated_places.zip
+# and where they lie out of Wikidata, CC0. What it answers is kept in a folder, and what is there is not asked again.
+#   tools/city-names <ne_10m_populated_places.zip> <folder> osm/src/main/resources/me/kright/prostor/osm/cities.txt
+import csv, math, re, struct, sys, time, unicodedata, zipfile
+from collections import Counter, defaultdict
+from difflib import SequenceMatcher
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+source, folder, target = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+latin = ["EN", "DE", "ES", "FR", "IT", "PT", "PL", "NL", "TR", "SV", "HU"]
+everywhere = [*latin, "RU", "UK"]
+at_home = dict(JP=["JA"], KR=["KO"], KP=["KO"], CN=["ZH", "ZHT"], TW=["ZHT"], HK=["ZHT"], IL=["HE"], GR=["EL"], CY=["EL"], IR=["FA"], VN=["VI"], ID=["ID"],
+               EG=["AR"], SA=["AR"], IQ=["AR"], SY=["AR"], JO=["AR"], LB=["AR"], AE=["AR"], MA=["AR"], DZ=["AR"], TN=["AR"], LY=["AR"], SD=["AR"], YE=["AR"], OM=["AR"], KW=["AR"], QA=["AR"], BH=["AR"])
+# "the city of", which nobody types
+rank_of_town = re.compile("^Thành phố |(?<=..)(특별시|광역시|직할시|시|都|市|府|區|区|縣|县)$")
+
+
+def read(path):
+    with zipfile.ZipFile(path) as archive:
+        table = archive.read(next(name for name in archive.namelist() if name.endswith(".dbf")))
+    count, head, size = struct.unpack("<IHH", table[4:12])
+    fields, start = [], 1
+    for at in range(32, head - 1, 32):
+        if table[at] == 13:
+            break
+        length = table[at + 16]
+        fields.append((table[at:at + 11].split(b"\0")[0].decode(), start, start + length))
+        start += length
+    for i in range(count):
+        row = table[head + i * size:head + (i + 1) * size]
+        yield {name: clean(row[begin:end].decode()) for name, begin, end in fields}
+
+
+def ask(name, query):
+    file = folder / f"{name}.csv"
+    if not file.exists():
+        with urlopen(Request("https://query.wikidata.org/sparql", urlencode({"query": query}).encode(), {"User-Agent": "python-script/1.0", "Accept": "text/csv"}), timeout=90) as answer:
+            file.write_bytes(answer.read(50_000_000))
+        time.sleep(4)
+    with open(file, encoding="utf-8", newline="") as lines:
+        return [{key: value.removeprefix("http://www.wikidata.org/entity/") for key, value in row.items()} for row in csv.DictReader(lines)]
+
+
+def kilometres(a, b):
+    return 6371 * math.hypot(math.radians(b[0] - a[0]), math.radians((b[1] - a[1] + 180) % 360 - 180) * math.cos(math.radians((a[0] + b[0]) / 2)))
+
+
+def clean(text):
+    return " ".join("".join(c for c in text if unicodedata.category(c) not in ("Cf", "Cc")).split())
+
+
+def plain(text):
+    letters = "".join(c if c.isalnum() else " " for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    return " ".join(letters.split())
+
+
+def names(text):
+    """without what stands behind a comma or in brackets, mostly a province"""
+    return [name for part in re.split("[|/]", text) if (name := clean(re.split("[,(]", part)[0]))]
+
+
+cities = [row for row in read(source) if abs(float(row["LATITUDE"])) <= 85]
+
+
+def middles():
+    """By the id of Wikidata: its points, the latitude first. Only of towns and municipalities: a county has its middle in the fields."""
+    towns = {row["class"] for name, kind in (("settlements", "Q486972"), ("municipalities", "Q15284")) for row in ask(name, f"SELECT ?class WHERE {{ ?class wdt:P279* wd:{kind} }}")}
+    ids = sorted({row["WIKIDATAID"] for row in cities if re.fullmatch(r"Q\d+", row["WIKIDATAID"])}, key=lambda id: int(id[1:]))
+    points, kinds = defaultdict(set), defaultdict(set)
+    for i in range(0, len(ids), 1500):
+        items = " ".join("wd:" + id for id in ids[i:i + 1500])
+        for row in ask(f"places-{i // 1500}", f"SELECT ?item ?at ?class WHERE {{ VALUES ?item {{ {items} }} OPTIONAL {{ ?item wdt:P625 ?at }} OPTIONAL {{ ?item wdt:P31 ?class }} }}"):
+            kinds[row["item"]].add(row["class"])
+            if point := re.fullmatch(r"Point\((-?[\d.]+) (-?[\d.]+)\)", row["at"]):
+                points[row["item"]].add((float(point[2]), float(point[1])))
+    return points, {id for id in kinds if kinds[id] & towns}
+
+
+points, towns = middles()
+counts = Counter()
+# where the main square is nearer to the point of Natural Earth: Wikidata has the middle of all the land, or a town hall far from it; looked through are those above three million
+by_hand = {"Mexico City", "Singapore", "New York", "Tokyo", "Mumbai", "Chongqing", "Jeddah"}
+
+
+def place(row):
+    own, id = (float(row["LATITUDE"]), float(row["LONGITUDE"])), row["WIKIDATAID"]
+
+    def told_for(other):
+        at = float(other["LATITUDE"]), float(other["LONGITUDE"])
+        return min((kilometres(at, point), point) for point in points[id])
+
+    if not points.get(id):
+        why = "no point in Wikidata"
+    elif id not in towns:
+        why = "no town in Wikidata"
+    elif told_for(row)[0] > 30:
+        why = "more than 30 km apart"
+    elif any(told_for(other) < told_for(row) for other in cities if other["WIKIDATAID"] == id):
+        why = "the id is of a neighbour"
+    elif names(row["NAME"])[0] in by_hand:
+        why = "nearer to the main square"
+    else:
+        counts["from Wikidata"] += 1
+        return told_for(row)[1]
+    counts["kept: " + why] += 1
+    return own
+
+
+def land(row):
+    """The countries by which it is found and its region. A disputed place is told by a star: it is written with its region in place of a country. So are regions where the source
+    marks a town as seen otherwise by some countries, or gives it to a land of no code, and Crimea and Jerusalem. Who holds it and who claims it stand by the alphabet."""
+    code, region, whole = row["ISO_A2"], row["ADM1NAME"], row["ADM0NAME"]
+    match code, region:
+        case "RU", "Crimea": return "*RU UA", region
+        case "GE", "Abkhazia": return "*GE", region
+        case "GE", _ if row["NAME"] == "Tskhinvali": return "*GE", "South Ossetia"
+        case "SY", "Golan": return "*IL SY", region
+        case "PK", "Northern Areas": return "*IN PK", "Gilgit-Baltistan"
+        case "IN", "Jammu and Kashmir" | "Ladakh": return "*IN PK", region
+        case "IN", "Arunachal Pradesh": return "*CN IN", region
+        case "ES", "Ceuta" | "Melilla": return "*ES MA", region
+        case "IL", "Jerusalem": return "*IL PS", region
+        case "PS", _: return "*IL PS", "Gaza Strip" if row["NAME"] == "Gaza City" else "West Bank"
+        case "TW", _: return "*CN TW", whole
+        case "FK" | "GS", _: return f"*AR {code} GB" if code == "FK" else "*AR GB GS", whole
+        case "EH", _: return "*EH MA", "Western Sahara"
+        case "MA", _ if float(row["LATITUDE"]) < 27 + 40 / 60: return "*EH MA", "Western Sahara"
+        case "-99", _: return {"Kosovo": "*RS XK", "Northern Cyprus": "*CY", "Somaliland": "*SO"}[whole], whole
+        case "UA", "Crimea": return code, row["NAME"]  # Kherson is not in it
+    # letters of Vietnam came to be question marks
+    return code, "" if "?" in region else region
+
+
+def is_cut(name, names):
+    """The source has some names up to their first letter with an accent: "Ciudad de M" beside "Ciudad de México"."""
+    return any(len(other) > len(name) and other.startswith(name) and ord(other[len(name)]) > 127 and unicodedata.name(other[len(name)]).startswith("LATIN") for other in names)
+
+
+own = {plain(name) for row in cities for name in names(row["NAME"])}
+own_at_home = {(plain(name), row["ISO_A2"]) for row in cities for name in names(row["NAME"])}
+left_out = 0
+
+
+def others(row):
+    """The languages come by links to Wikidata, and some lead astray: Colón is Bucaramanga in English. One that a single language has is left out if it is
+    the own name of another place or like no other name of this one."""
+    global left_out
+    trusted = [name for key in ("NAME", "NAMEASCII", "NAMEPAR", "NAMEALT") for name in names(row[key])]
+    told = {language: names(row["NAME_" + language]) for language in everywhere}
+    heard = Counter(plain(name) for language in latin for name in told[language])
+    known = [plain(name) for name in trusted]
+    result = list(trusted)
+    for language in everywhere:
+        for name in told[language]:
+            word = plain(name)
+            if language in latin and heard[word] == 1 and word not in known:
+                like = max(SequenceMatcher(None, word, other).ratio() for other in [*known, *(other for other in heard if other != word)])
+                if word in own or like < 0.45:
+                    left_out += 1
+                    continue
+            result.append(name)
+    for language in at_home.get(row["ISO_A2"], []):
+        result += [rank_of_town.sub("", name) for name in names(row["NAME_" + language])]
+    return result
+
+
+lines, known = [], set()
+for row in sorted(cities, key=lambda row: (-int(row["POP_MAX"]), row["NAME"], row["NE_ID"])):
+    name = names(row["NAME"])[0]
+    country, region = land(row)
+    # Bandar Lampung is there twice
+    if (name, country, region) in known:
+        continue
+    known.add((name, country, region))
+    more = {}
+    for other in others(row):
+        # Guangzhou is no Dongguan, a town beside it
+        if plain(other) != plain(name) and (plain(other), row["ISO_A2"]) not in own_at_home:
+            more.setdefault(plain(other), other)
+    latitude, longitude = place(row)
+    lines.append("\t".join([name, f"{latitude:.4f}", f"{longitude:.4f}", country, region,
+                            str(max(0, int(row["POP_MAX"]))), "|".join(other for other in more.values() if not is_cut(other, [name, *more.values()]))]))
+with open(target, "w", encoding="utf-8", newline="\n") as file:
+    file.write("\n".join(lines) + "\n")
+print(len(lines), "places,", left_out, "names left out,", dict(counts))

@@ -258,6 +258,8 @@ class WorldStreamerSuite extends ProstorAppTests with BeforeAndAfterAll {
       app.scene
       executor.runAll()
       turnUntilReady(app)
+      // the first trim of the cache would be counted among the works of the world
+      app.modelCache.nn.trim()
       val world = app.world
       world.rule = fine
       val empty = taken(app)
@@ -535,6 +537,20 @@ class WorldStreamerSuite extends ProstorAppTests with BeforeAndAfterAll {
       part.remake()
       turn(app, 0)()
       assert(part.nodes.size == 2 && part.nodesOf(absent).size == 1 && part.failure == null && told == 1)
+    }
+  }
+
+  cardTest("a part with a rule and a taker of failures of its own asks neither of the world") { card =>
+    withApp(card) { app =>
+      val told = ArrayBuffer[String]()
+      app.world.rule = new WholeWithin(100)
+      app.world.onFailure((part, _) => fail(s"$part is not of the world"))
+      val far = app.world.add(partAt(3000), rule = new WholeWithin(5000))
+      val farOfWorld = app.world.add(partAt(3000))
+      val absent = folder.resolve("nowhere.gltf").nn
+      app.world.add(partAt(0, absent)).onFailure(why => told += why.file)
+      turns(app, 0)
+      assert(far.isThere && !farOfWorld.isThere && told == ArrayBuffer(absent.toString))
     }
   }
 

@@ -7,12 +7,16 @@ import me.kright.prostor.scene.SceneNode
 import java.nio.file.Path
 import scala.collection.immutable.ArraySeq
 
-/** A [[WorldPart]] in a [[WorldStreamer]], for the thread of the loop. */
-final class StreamedPart private[loading](val part: WorldPart, private[loading] val things: ArraySeq[StreamedThing], world: WorldStreamer) extends AutoCloseable {
+/** A [[WorldPart]] in a [[WorldStreamer]], for the thread of the loop.
+ *
+ * @param rule  null for that of the world
+ * @param owner null for one that the program has added: it hides, shows and closes the others itself */
+final class StreamedPart private[loading](val part: WorldPart, private[loading] val things: ArraySeq[StreamedThing], val rule: StreamRule | Null, private[loading] val owner: CellOwner | Null, world: WorldStreamer) extends AutoCloseable {
   /** as [[things]]; null for one that does not stand */
   private[loading] val standing = new Array[SceneNode | Null](things.size)
   private[loading] val scales: ArraySeq[Double] = part.stands.map(_.scale)
   @volatile private var staysWhole = false
+  private[loading] var onFailed: (ModelException => Unit) | Null = null
   @volatile private[loading] var isStanding = false
   /** of all its places; 0 of a thing that is not known yet. By the planner */
   private[loading] def objectCount: Long = things.indices.map { i =>
@@ -62,6 +66,12 @@ final class StreamedPart private[loading](val part: WorldPart, private[loading] 
 
   /** why something of it is not there, or no finer */
   def failure: ModelException | Null = things.iterator.map(_.failure).find(_ != null).orNull
+
+  /** `take` gets what of it cannot be read or made, in place of `WorldStreamer.onFailure`; of a file that several parts have the first of them is told. */
+  def onFailure(take: ModelException => Unit): this.type = {
+    onFailed = take
+    this
+  }
 
   /** Its models are made anew, and its files read anew if they have changed; what stands stays until then. A file that other parts have changes there too. */
   def remake(): Unit = {

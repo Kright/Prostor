@@ -147,6 +147,7 @@ private[nature] final class GrassSquares(app: ProstorApp, windows: GroundWindows
     if (most < land.water + land.limits.sandTo - 0.6 || least > land.limits.snowFrom) return false
     // as a wall over the whole square
     if (most - least > 2.5 * side) return false
+    if (land.fromPlot(x, z, within = side) < -0.75 * side) return false
     val road = land.nearestRoad(x, z)
     road < 0 || land.roadLines(road).road.width < 2 * side || land.fromRoad(land.roadLines(road), x, z) > -0.75 * side
   }

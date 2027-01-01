@@ -144,6 +144,19 @@ class PackedLevelsSuite extends AnyFunSuite with BeforeAndAfterAll {
     assert(texelOf(plane) == exact)
   }
 
+  test("the size of a texel is that of the version that spreads the image the widest: a tree far away reads one small picture of an atlas") {
+    def texelOf(mesh: Mesh): Double = {
+      val image = TestImages.blocks(256, 256, TexelFormat.Bc7, srgb = true)
+      new ModelUses(Model(mesh, Material("one", baseColorMap = TestModels.texture(image)))).texelOf(image)
+    }
+
+    val near = MeshShapes.terrain(cells = 4, minX = 0, minZ = 0, side = 2, (_, _) => 0)
+    val far = MeshShapes.terrain(cells = 4, minX = 0, minZ = 0, side = 2, (_, _) => 0)
+    for (i <- 0 until far.positions.size) far.surface.setUv(i, far.surface.u(i) / 8, far.surface.v(i) / 8)
+    assert(texelOf(Mesh.ofVersions("tree", near -> 0.0, far -> 0.1)) == texelOf(far))
+    assert(texelOf(far) > 7 * texelOf(near))
+  }
+
   test("coarse versions come with their own meshlets, whose ranges are of the indices that are there") {
     val (packed, whole) = (cut.packed, cut.whole)
     assert(whole.meshes.map(_.meshlets != null) == ArraySeq(true, true, false))

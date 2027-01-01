@@ -19,6 +19,8 @@ final class SoundStream(decoder: SoundDecoder) {
   @volatile private var written = 0L
   @volatile private var taken = 0L
   @volatile private var isWhole = false
+  /** samples from its beginning to its beginning, 0 as long as that has not come round */
+  @volatile private[sound] var round = 0.0
   @volatile private var failure: Throwable | Null = null
 
   /** by the last thread that decodes, or by the loop where there is none */
@@ -59,6 +61,8 @@ final class SoundStream(decoder: SoundDecoder) {
       val at = (written & (size - 1)).toInt
       val asked = Math.min(SoundStream.piece, size - at)
       val count = changer.read(left, right, at, asked)
+      // before `written`: who mixes takes nothing of the next round without knowing it
+      round = changer.round
       written += count
       isWhole = count < asked
       room -= count

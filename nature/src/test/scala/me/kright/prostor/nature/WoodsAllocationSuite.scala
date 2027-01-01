@@ -9,7 +9,7 @@ class WoodsAllocationSuite extends NatureTests, VulkanAllocationTests {
   cardTest("a wood and stones that are there, and questions to them, cost a turn of the loop no garbage") { card =>
     val land = Land(Lands.hills(high = 30, seed = 3), cover = (_, _) => 0.8)
     withGround(card, land, types = Woods.types ++ Stones.types) { (app, ground) =>
-      val woods = new Woods(app, land, WoodsLook(kinds = ArraySeq(PlantKind.birch -> 1.0), end = 300), ground = ground.windows)
+      val woods = new Woods(app, land, WoodsLook(kinds = ArraySeq(PlantKind.birch -> 1.0), end = 300, tallAt = (_, _, _, at) => 1 - 0.01 * at.height), ground = ground.windows)
       val stones = new Stones(app, land)
       val camera = over(land, 0, 0, up = 5)
       for (_ <- 0 until 2) turn(app, ground, camera)

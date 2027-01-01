@@ -1,5 +1,6 @@
 package me.kright.prostor.bench
 
+import me.kright.prostor.importer.TestFolders
 import me.kright.prostor.scene.TestStreet
 
 import java.lang.foreign.Arena
@@ -14,6 +15,8 @@ final class BenchModels(hasMeshlets: Boolean = false) extends AutoCloseable {
   val arena: Arena = Arena.ofShared()
 
   lazy val street: TestStreet = new TestStreet(compress = true, BenchModels.folder, hasMeshlets)(using arena)
+  /** a cache for worlds that come and go, which are made of files: empty at first, so nothing of another tree is in it, and gone with this */
+  val cache: Path = Files.createTempDirectory("prostor-bench").nn
   private var madeCut: BenchModels | Null = null
 
   /** for scenes with meshlets, made when the first of them asks */
@@ -26,6 +29,7 @@ final class BenchModels(hasMeshlets: Boolean = false) extends AutoCloseable {
     val made = synchronized(madeCut)
     if (made != null) made.close()
     arena.close()
+    TestFolders.delete(cache)
   }
 }
 

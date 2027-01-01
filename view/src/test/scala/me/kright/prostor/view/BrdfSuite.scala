@@ -1,6 +1,7 @@
 package me.kright.prostor.view
 
 import me.kright.gametools.pga3d.Pga3dVector
+import me.kright.prostor.glsl.GlslPiece
 import me.kright.prostor.view.ReferenceBrdf.leaning
 import me.kright.prostor.vulkan.VulkanDevice
 import me.kright.prostor.vulkan.struct.{GpuStruct, Pad}
@@ -71,6 +72,27 @@ class BrdfSuite extends GlslDeviceSuite {
         s"$roughness: $means, $expected")
     }
   }
+
+  deviceTest("a normal with relief is seen whole by a light that stands high, never turned away from a low one, and as it is where no even one is given") {
+    val random = new Random(7)
+    val points = ArraySeq.fill(10_000)(lit(white, metallic = 0, roughness = 1, toEye = up, toLight = leaning(random.nextDouble(), turn = random.between(0.0, 6.28)))
+      .copy(normal = leaning(random.between(0.8, 1.0), turn = random.between(0.0, 6.28))))
+    val seen = answers(points, "vec4(normalInLight(given(from), from.toLight), 0.0)", relief(even = "vec3(0.0, 0.0, 1.0)")).map(_.xyz)
+    for ((point, normal) <- points.zip(seen)) {
+      assert(normal.antiDotI(point.toLight) > 0.1 * point.toLight.z, s"$point: $normal")
+      if (point.toLight.z > 0.7) assert((normal - point.normal).norm < 1e-6, s"$point: $normal")
+    }
+    val alone = answers(points, "vec4(normalInLight(given(from), from.toLight) - from.normal, 0.0)", relief(even = "vec3(0.0)"))
+    assert(alone.forall(_.xyz.norm == 0))
+  }
+
+  private def relief(even: String): GlslPiece = new GlslPiece("relief", ArraySeq(summon[GpuStruct[LitPoint]]),
+    s"""Reflector given(LitPoint from) {
+       |  Reflector r = $reflector;
+       |  r.evenNormal = $even;
+       |  return r;
+       |}
+       |""".stripMargin, ViewGlsl.brdf)
 
   private def fitted(points: ArraySeq[FacetPoint])(using VulkanDevice): ArraySeq[(of: FacetShares, means: FacetShares)] = {
     answers(points, "vec4(facetShares(from.cosine, from.alpha), meanFacetShares(from.alpha))", ViewGlsl.brdf)

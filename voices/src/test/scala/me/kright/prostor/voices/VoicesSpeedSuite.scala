@@ -1,19 +1,10 @@
 package me.kright.prostor.voices
 
-import me.kright.prostor.sound.{SoundBlock, SoundVoice}
+import me.kright.prostor.sound.{ProcessorTime, SoundBlock, SoundVoice}
 import org.scalatest.funsuite.AnyFunSuite
 
-/** The bounds are wide, for the machine may be busy; what was measured is in DESIGN.md. */
+/** Time of the processor, for the machine may be busy, and wide bounds, for it may be slow; what was measured is in DESIGN.md. */
 class VoicesSpeedSuite extends AnyFunSuite {
-  private def medianUs(count: Int)(body: Int => Unit): Double = {
-    val times = Array.tabulate(count) { i =>
-      val from = System.nanoTime()
-      body(i)
-      (System.nanoTime() - from) / 1000.0
-    }
-    times.drop(count / 2).sorted.apply(count / 4)
-  }
-
   private def running(sound: EngineSound): EngineVoice = {
     val voice = new EngineVoice(sound)
     voice.rpm = 3000
@@ -56,7 +47,7 @@ class VoicesSpeedSuite extends AnyFunSuite {
       val block = new SoundBlock(voice.controls, voice.outputs)
       voice.write(block.from)
       voice.write(block.to)
-      val us = medianUs(10_000)(_ => voice.render(block))
+      val us = ProcessorTime.medianUs(10_000)(_ => voice.render(block))
       info(f"$us%.0f µs a block, ${100 * us / 5333}%.2f %% of a core")
       assert(us < 700)
     }
@@ -64,10 +55,10 @@ class VoicesSpeedSuite extends AnyFunSuite {
 
   test("another value costs the loop little, one that has been taken before next to nothing") {
     val voice = running(EngineSound.four)
-    val first = medianUs(400)(i => voice.sound = EngineSound.four.withNumber("exhaust.silencer", 1000 + i))
-    val again = medianUs(2000)(i => voice.sound = if (i % 2 == 0) EngineSound.four else EngineSound.six)
+    val first = ProcessorTime.medianUs(400)(i => voice.sound = EngineSound.four.withNumber("exhaust.silencer", 1000 + i))
+    val again = ProcessorTime.medianUs(2000)(i => voice.sound = if (i % 2 == 0) EngineSound.four else EngineSound.six)
     val tyre = slipping
-    val ofTyre = medianUs(400)(i => tyre.sound = TyreSound(squealHertz = 1000 + i))
+    val ofTyre = ProcessorTime.medianUs(400)(i => tyre.sound = TyreSound(squealHertz = 1000 + i))
     info(f"$first%.0f µs for an engine that is new, $again%.0f for one that is not, $ofTyre%.0f for a tyre")
     assert(first < 30_000 && again < 1000 && ofTyre < 1000)
   }

@@ -57,6 +57,16 @@ class GrassSuite extends NatureTests {
     }
   }
 
+  cardTest("no blade has its root in a plot, and beside it they stand") { card =>
+    val land = level.withPlots(Plot.rectangle(-50, -50, 50, 0))
+    withGrass(card, land) { (app, ground, grass) =>
+      settle(app, ground, over(land, 0, 0, up = 5, pitch = -0.5 * Math.PI), grass)
+      val places = (for (x <- ArraySeq.range(0, app.width, 16); y <- ArraySeq.range(0, app.height, 16)) yield app.pick(x, y).headOption).flatten.filter(hit => hit.pixels == 0 && hit.node.name == "grass").map(_.place.z)
+      // it leans over the border
+      assert(places.count(_ > 0) > 40 && places.forall(_ > -white.tall), places.sorted.take(5))
+    }
+  }
+
   /** metres over the ground where grass is seen */
   private def blades(app: ProstorApp, land: Land, half: Int = 170): ArraySeq[Double] =
     (for (x <- ArraySeq.range(-half, half, 12); y <- ArraySeq.range(-half, half, 12)) yield app.pick(app.width / 2 + x, app.height / 2 + y).headOption)

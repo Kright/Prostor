@@ -2,6 +2,7 @@
 // gives: float widenedRoughness(float roughness, vec3 turnX, vec3 turnY); vec3 reflectedLight(Reflector r, vec3 toLight)
 // gives: vec3 reflectedSky(Reflector r, vec3 mirrored, vec3 illuminance); const float leastRoughness; Reflector withRoughBase(Reflector r, float diffuseRoughness)
 // gives: Reflector withLightThrough(Reflector r, float share, vec3 tint); vec3 litSide(Reflector r, vec3 triangle, vec3 toLight); vec3 skyThrough(Reflector r, vec3 illuminance); bool letsThrough(Reflector r)
+// gives: vec3 normalInLight(Reflector r, vec3 toLight)
 
 // What a surface makes of light: GGX with the height-correlated visibility and Schlick's reflection, over a base of Lambert or a rough one. Light that
 // meets several facets is given back, the base gets what the facets have left: a white surface under a uniform sky is exactly as bright as the sky.
@@ -28,6 +29,7 @@ struct Reflector {
   vec3 baseOfLight;
   float diffuseRoughness;
   uint thin;          // 0 of what is not; else the roots of the tint and the share, a byte each
+  vec3 evenNormal;    // see `normalInLight`; 0 for none
 };
 
 float ggx(float alpha, vec3 normal, vec3 halfway) {
@@ -111,6 +113,7 @@ Reflector reflectorOf(vec3 color, float metallic, float specular, float roughnes
   r.baseOfLight = r.base / (brdfPi * throughFacets(means, r.baseBounced, specular));
   r.diffuseRoughness = 0.0;
   r.thin = 0u;
+  r.evenNormal = vec3(0.0);
   return r;
 }
 
@@ -131,6 +134,15 @@ bool letsThrough(Reflector r) { return r.thin != 0u; }
 // which of its sides that is.
 vec3 litSide(Reflector r, vec3 triangle, vec3 toLight) {
   return letsThrough(r) && dot(triangle, toLight) < 0.0 ? -triangle : triangle;
+}
+
+// The normal that one light sees. Relief in a normal has no crests that shade each other or light the backs of others: a light that comes in lower than it leans leaves half of it black
+// and makes the rest too bright. So it leans the less the lower the light stands over the surface without it.
+const float lowLight = 0.7;   // the sine from which on `normal` is believed whole; relief that leans by up to 37 degrees is black nowhere
+
+vec3 normalInLight(Reflector r, vec3 toLight) {
+  if (r.evenNormal == vec3(0.0)) return r.normal;
+  return normalize(mix(r.evenNormal, r.normal, clamp(dot(r.evenNormal, toLight) / lowLight, 0.0, 1.0)));
 }
 
 // EON, Portsmouth, Kutz, Hill 2025: Oren-Nayar, and what the grains lose at once comes back. Here it comes back in the colour of the base, not deeper: so a

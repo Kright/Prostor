@@ -3,6 +3,8 @@ package me.kright.prostor.examples.sounds
 import imgui.ImGui
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint}
 import me.kright.prostor.acoustics.*
+import me.kright.prostor.engine.Gamepad
+import me.kright.prostor.engine.panel.MenuPad
 import me.kright.prostor.model.SolidMesh
 import me.kright.prostor.sound.{SoundClip, SoundRecording, SoundWorld}
 import org.lwjgl.glfw.GLFW.*
@@ -72,17 +74,6 @@ class DemoSoundSuite extends AnyFunSuite {
       Files.writeString(file, "heard = many")
       withSound(file)(sound => assert(sound.refusal.nn.contains("sound.txt") && sound.ears == Ears.Speakers))
     }
-  }
-
-  test("a button of a gamepad was pressed in the frame it goes down, and is down as long as it is held") {
-    val pad = new Gamepad
-    val start = 1 << GLFW_GAMEPAD_BUTTON_START
-    val seen = for (buttons <- Seq(0, start, start, 0)) yield {
-      pad.hold(buttons)
-      (pad.wasPressed(GLFW_GAMEPAD_BUTTON_START), pad.isDown(GLFW_GAMEPAD_BUTTON_START))
-    }
-    assert(seen == Seq((false, false), (true, true), (false, true), (false, false)))
-    assert(pad.axis(GLFW_GAMEPAD_AXIS_LEFT_X) == 0, "there is none")
   }
 
   test("by a gamepad alone: Start opens the menu, the cross goes to the headphones and to a volume, A takes them, and Start closes it") {

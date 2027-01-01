@@ -16,6 +16,8 @@ Stands on `prostor-scene`, which gets an opening for it as for a `SceneLighting`
   `lampLight` takes what the pixel covers as an argument for it.
 - **Types of one's own are seen by their standard row** (decision 18): its `Material` stands beside `surface`, so a program gives it colour, maps and roughness that are near. All `surface` functions in one switch would compile every type
   into every traced pipeline, and their vertices move where the structures do not follow.
+- **What stands for something else is a `RayStandIn`**: a coarse mesh of vertices written by the program, met in place of what a shader moves. It lies under that, in its shadow, so a vertex says how many metres up the light is asked for, and how much of the sky gets there, in its uv; `RayThing` has a bit for it. Its colour
+  is in the 8 bits of a vertex by its brightest part and the root of that, or earth would have ten steps. No type of a program gets GLSL at a hit by this.
 - **A light is seen once.** On paint and panes the sun and the lamps are the highlights of the surface itself, as without rays, steady and with MSAA: a ray that meets the sun's disc or a lens of a lamp adds nothing for it. In a
   `MirrorMaterial` it is the other way: no highlights, the ray sees the disc and the lenses, a lens as large as the cone at least. With both, a headlight behind laid a haze over half of a mirror.
 - **Far lamps**, points added over the picture, are in no reflection by a ray: a lens far away is dimmer there than on the display. Their light by direction can be asked for on a miss **(not tried)**. Air and smoke between the

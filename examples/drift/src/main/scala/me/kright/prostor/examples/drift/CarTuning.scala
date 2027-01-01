@@ -8,10 +8,9 @@ import scala.collection.immutable.ArraySeq
 
 /** How the car sounds, all of it.
  *
- * @param wind   silent up to 75 km/h, for below that the tyres drown it; at 100 it is 17 dB under them
- * @param echoDb how much louder walls get the car than its seat hears it, for the open car: 0 with a closed roof */
-final case class CarTuning(engine: EngineSound = EngineSound.four, tyre: TyreSound = TyreSound(), gears: GearSound = GearSound.road, pipe: Directivity = Directivity.pipe, wind: WindSound = WindSound(levelDb = 78, from = 20.8, at = 37.5),
-                           echoDb: Double = 6) derives CanEqual, SoundNumbers
+ * @param sillsDb what the body takes of the tyres on their way to the open seat: walls get them without it */
+final case class CarTuning(engine: EngineSound = EngineSound.four, tyre: TyreSound = TyreSound(), gears: GearSound = GearSound.road, pipe: Directivity = Directivity.pipe, wind: WindSound = WindSound(),
+                           sillsDb: Double = 15.7) derives CanEqual, SoundNumbers
 
 
 object CarTuning {

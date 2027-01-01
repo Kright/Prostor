@@ -19,6 +19,7 @@ By `prostor-engine`, if nothing else is said. Texts, authors and years are in `N
 | [Steam Audio](https://github.com/ValveSoftware/steam-audio), changed and built by us | 4.8.1 | a head for headphones, walls for sound | `prostor-acoustics`, which `prostor-engine` does without, in `prostor-acoustics-natives-linux` and `prostor-acoustics-natives-windows` | Apache 2.0 and others: [`acoustics/LICENCES.md`](acoustics/LICENCES.md) |
 | [jsoniter-scala](https://github.com/plokhotnyuk/jsoniter-scala): `jsoniter-scala-core` | 2.45.0 | JSON | `gltf`, `scenefile`, `remote` | MIT |
 | [KrightGameTools](https://github.com/Kright/KrightGameTools): `gametools-*` | 0.13.2 | geometry, matrices, arrays; by the author of Prostor | `model` and most others | MIT |
+| [JTS Topology Suite](https://github.com/locationtech/jts): `jts-core` | 1.20.0 | polygons: union, cut, widening | `prostor-region`, and `prostor-osm` upon it, which `prostor-engine` does without | Eclipse Distribution License 1.0, which is BSD of 3 clauses; by choice, it is under the EPL 2.0 too |
 | [ArrayView](https://github.com/Kright/ArrayView): `arrayview` | 0.4.2 | under KrightGameTools; by the author of Prostor | the same | MIT |
 | [Scala](https://github.com/scala/scala3), its library: `scala-library`, `scala3-library` | 3.9.0 | the language | all | Apache 2.0 |
 
@@ -47,11 +48,13 @@ Read in their sources, at the commits they are built from.
 | JetBrains Mono NL SemiBold 2.304, unchanged | `prostor-imgui`, its licence beside it | SIL OFL 1.1 |
 | the stars: the Henry Draper Catalogue, 1918–1924, by the copy of NASA | `prostor-stars`; [`stars/DESIGN.md`](stars/DESIGN.md) | public domain |
 | the face of the moon: the camera of NASA's Lunar Reconnaissance Orbiter | the same | public domain |
+| names of cities: "Populated Places" 5.1.2 of [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), cut down | `prostor-osm`, which `prostor-engine` does without; [`osm/DESIGN.md`](osm/DESIGN.md) | public domain: "All versions of Natural Earth raster + vector map data found on this website are in the public domain", "No permission is needed to use Natural Earth"; its names in other languages, and where the cities lie, are of [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), CC0 |
 
 **The head** in `prostor-acoustics-natives-*` is subject 124 of the CIPIC HRTF Database, free for any use with its notice. The University of California asks, as a courtesy and not as a term, that who develops a commercial product with it writes them so: the address is in `NOTICES.txt`.
 
 ## In the repository, and in no jar of the engine
 - **The roadster** of [`examples/drift`](examples/drift/README.md): by the author of Prostor, MIT.
+- **The pictures `city.jpg` and `city-above.jpg`** of `docs/pictures` are drawn from data of OpenStreetMap, © its contributors, ODbL 1.0, and of Terrain Tiles; the credit stands below each.
 - **The demos to download**, by `tools/demos`, have a Java with them: modules of [Eclipse Temurin](https://adoptium.net), GPL 2 with the Classpath Exception, with their texts in `runtime/legal`; `README.txt` there names its version and where its source is.
 - **The physics of the plane** in [`examples/islands`](examples/islands/README.md): those of Dragonfly, by the same author, MIT.
 - **Three models of Khronos** for tests, CC0 1.0: `gltf/src/test/resources/khronos/README.md`.

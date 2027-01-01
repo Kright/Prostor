@@ -28,7 +28,7 @@ ranges fixed beforehand, blurred at any other size, and the binding hands ImGui 
 
 ## Traps
 - The binding unpacks its natives over those another process is running from (SIGBUS, seen), into the common temporary folder, where another user
-  could put theirs before us. `ImGuiLibrary` unpacks them once into the caches of the user, `NativesFolder` of `prostor-natives`: `$XDG_CACHE_HOME` or `~/.cache`,
+  could put theirs before us. `ImGuiLibrary` unpacks them once into the caches of the user, `NativesFolder` and `UnpackedLibrary` of `prostor-natives`: `$XDG_CACHE_HOME` or `~/.cache`,
   `%LOCALAPPDATA%` on Windows.
   `-Dimgui.library.path` names another folder with them. 
 - **A call of `ImGui` before the first `ImGuiPanels`, or after the last is closed, is SIGSEGV**: ImGui asks for no context, and a check in the way would be one for each call. The first call of a process

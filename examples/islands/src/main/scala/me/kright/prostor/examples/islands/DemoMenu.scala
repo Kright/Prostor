@@ -3,16 +3,17 @@ package me.kright.prostor.examples.islands
 import imgui.ImGui
 import imgui.flag.{ImGuiCond, ImGuiSliderFlags, ImGuiWindowFlags}
 import me.kright.prostor.engine.{AppInspector, AppPanel, ProstorApp}
-import me.kright.prostor.examples.sounds.{Gamepad, MenuPad, SoundRows}
+import me.kright.prostor.engine.panel.MenuPad
+import me.kright.prostor.examples.sounds.SoundRows
 import me.kright.prostor.sky.EarthSky
 import org.lwjgl.glfw.GLFW.{GLFW_KEY_M, GLFW_KEY_TAB}
 
 import scala.collection.immutable.ArraySeq
 
 /** All that there is to see and to try, by a click or the cross of a gamepad: Tab or Start opens it over the flight, which goes on. */
-final class DemoMenu(app: ProstorApp, game: IslandsGame, sky: EarthSky, pad: Gamepad) {
+final class DemoMenu(app: ProstorApp, game: IslandsGame, sky: EarthSky) {
   var isOpen = false
-  private val navigation = new MenuPad(pad)
+  private val navigation = new MenuPad(app.input.pad)
   private val rowsOfSound = if (game.sound == null) null else new SoundRows(game.sound, PlaneSound.buses)
   private val visibility = Array(IslandsGame.visibility.toFloat / 1000)
   private val thickness = new Array[Float](1)

@@ -37,12 +37,24 @@ final class FrameInput {
 
   private var ofControllers: GlfwControllers | Null = null
   private var wantsControllers = false
+  private var ownPad: Gamepad | Null = null
 
   /** wheels, pedals, gamepads. From the frame after the first question: asking for them opens all of the machine. */
   def controllers: ArraySeq[GlfwController] = {
     wantsControllers = true
     val known = ofControllers
     if (known == null) ArraySeq.empty else known.connected
+  }
+
+  /** The first gamepad, by the names of its buttons; as [[controllers]], from the frame after the first question. Without a window it is what a test holds. */
+  def pad: Gamepad = {
+    wantsControllers = true
+    val known = ownPad
+    if (known != null) known else {
+      val made = new Gamepad
+      ownPad = made
+      made
+    }
   }
 
   def isDown(key: Int): Boolean = keys.isDown(key)
@@ -68,6 +80,7 @@ final class FrameInput {
     wheel = 0
     typed = ""
     dropped = ArraySeq.empty
+    if (ownPad != null) ownPad.nn.begin()
   }
 
   /** a new frame, after `Glfw.poll` and the `begin` of the panels
@@ -117,6 +130,7 @@ final class FrameInput {
       ofControllers = known
     }
     known.read()
+    if (ownPad != null) ownPad.nn.read(known.connected)
   }
 
   /** down in any window */

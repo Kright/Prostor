@@ -7,7 +7,7 @@ import me.kright.prostor.engine.*
 import me.kright.prostor.engine.camera.{ChaseCamera, FlyingCamera, OrbitAxes, OrbitCamera, OrbitView}
 import me.kright.prostor.engine.handle.PlaceHandles
 import me.kright.prostor.engine.layout.StandingLayout
-import me.kright.prostor.engine.panel.LoadingPanel
+import me.kright.prostor.engine.panel.{LoadingPanel, MenuPad}
 import imgui.ImGui
 import me.kright.prostor.examples.islands.GroundMaterial
 import me.kright.prostor.monitors.WindowSpread
@@ -19,8 +19,11 @@ import me.kright.prostor.tracks.{GroundTracks, TrackKind, TrackPicture, TrackSou
 import me.kright.prostor.importer.{ModelCache, ModelReader, ModelSource, TestFolders}
 import me.kright.prostor.scenefile.{CollectedLayout, Layout}
 import me.kright.prostor.light.{Beam, Lamp, LampColor, LightSettings, PlacedLamp, ProjectorLens, ShadowFilter, SunShadows}
-import me.kright.prostor.loading.{LeveledModel, LoadedModel, ModelReaders, PartFile, WorldPart}
+import me.kright.prostor.loading.{CellForm, CellWorld, LeveledModel, LoadedModel, ModelReaders, PartFile, PartThing, WorldPart}
 import me.kright.prostor.model.*
+import me.kright.prostor.osm.{OsmRegion, Place}
+import me.kright.prostor.region.{Building, GroundLine, GroundPoint, GroundShape, HouseBody, HouseRoof, Region, RegionPoint, RegionWater, RoofShape, Street}
+import me.kright.prostor.scenery.{HouseLamps, HouseLayer, HouseModel, HouseStyle, Scenery, SceneryLayer, ScenerySky, TrafficCar, TrafficLife}
 import me.kright.prostor.tone.Screen
 import me.kright.prostor.raytracing.RayMaterial
 import me.kright.prostor.remote.RemoteServer
@@ -32,7 +35,7 @@ import me.kright.prostor.smoke.{Smoke, SmokeHue, SmokeKind, SmokeSettings}
 import me.kright.prostor.acoustics.{AcousticMaterial, AcousticMesh, AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.nature.*
 import me.kright.prostor.voices.{BodySound, CarSources, DuctSound, EngineSound, GearSound, PropellerSound, PropellerVoice, WindSound, WindVoice}
-import me.kright.prostor.sound.{Directivity, SoundClip, SoundDecoder, SoundDevice, SoundSource, SoundStream, SoundVoice, SoundWorld}
+import me.kright.prostor.sound.{Compressor, Directivity, LowPass, SoundBus, SoundClip, SoundDecoder, SoundDevice, SoundSource, SoundStream, SoundVoice, SoundWorld}
 import me.kright.prostor.vulkan.*
 import org.lwjgl.glfw.GLFW.*
 
@@ -49,6 +52,26 @@ class ReadmeSuite extends ProstorAppTests {
   /** the page and the guide show a program in a package of its reader */
   private def codeOf(lines: Array[String]): Seq[String] =
     lines.toSeq.map(_.replaceAll("//.*", "").nn.trim.nn).filter(_.nonEmpty).map(line => if (line == "package mygame") "package me.kright.prostor.examples" else line)
+
+  private def gameInTown(app: ProstorApp, scenery: Scenery, car: Placement, velocity: Pga3dVector, wheel: Pga3dPoint, touches: TrafficCar => Boolean): Unit = {
+    val (under, wrecks) = (new RegionPoint, mutable.ArrayBuffer.empty[LoadedModel])
+    val ground = scenery.ground
+    ground.floorAt(wheel.x, wheel.y, wheel.z, under)                            // the street, the kerb or the bridge under it
+    val free = ground.push(car.pose.origin, radius = 0.95)                      // out of houses, rails, posts and trunks
+
+    val traffic = scenery.traffic
+    if (traffic != null) {
+      traffic.obstacle(car, velocity, length = 4.2, width = 1.8)                // the others brake for it, in each frame
+      for (other <- traffic.near(car.pose.origin, radius = 3) if touches(other) && traffic.take(other)) wrecks += app.load(other.model, other.place)
+    }
+    println(free)
+  }
+
+  private def wishesInTown(scenery: Scenery, traffic: TrafficLife, car: SprungCar, wheel: Pga3dPoint, place: Pga3dPoint, under: RegionPoint): Unit = {
+    scenery.ground.floorAt(wheel.x, wheel.y, wheel.z, under)
+    println((scenery.ground.push(car.place, radius = 0.95), scenery.ground.buildingAt(place)))
+    traffic.obstacle(car.pose, car.velocity)
+  }
 
   test("the listings of the READMEs are code that is compiled here") {
     val root = Path.of("../..").nn
@@ -74,7 +97,13 @@ class ReadmeSuite extends ProstorAppTests {
       ("scene/README.md", "val house = scene.add(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
       ("scene/README.md", "val car = app.build(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
       ("import/README.md", "def partOf(car", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
+      ("loading/README.md", "val land = new HillLand(", "examples/small/src/main/scala/me/kright/prostor/examples/Hills.scala"),
       ("loading/README.md", "val boxes = new ModelReader(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
+      ("scenery/README.md", "@main def fly(", s"$main/Fly.scala"),
+      ("scenery/README.md", "def ofBrick(", s"$main/Looks.scala"),
+      ("scenery/README.md", "val sky = new ScenerySky(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
+      ("scenery/README.md", "val ground = scenery.ground", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
+      ("scenery/README.md", "val lamps = new HouseLamps(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
       ("smoke/README.md", "val smoke = new Smoke(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"),
       ("tracks/README.md", "val rubber = app.scope(", "examples/small/src/test/scala/me/kright/prostor/examples/ReadmeSuite.scala"))) {
       val listings = Files.readString(root.resolve(readme)).nn.split("```scala\n").nn.drop(1).map(_.nn.split("```").nn.head.nn)
@@ -113,6 +142,15 @@ class ReadmeSuite extends ProstorAppTests {
   def moveByMouse(app: ProstorApp, handles: PlaceHandles, box: SceneNode, viewpoint: Viewpoint): Unit = {
     if (handles.follow(box.places(0), viewpoint, app.input)) app.scene.move(box, handles.place)
     handles.byKeys = true
+  }
+
+  /** compiled only */
+  def byPad(app: ProstorApp, button: Int, index: Int, buttons: Int, axes: Map[Int, Double]): Unit = {
+    val menuPad = new MenuPad(app.input.pad)
+    var isOpen = false
+    isOpen = menuPad.turn(isOpen)
+    if (app.input.pad.isDown(button)) println((app.input.pad.axis(index), app.input.pad.trigger(index)))
+    app.input.pad.hold(buttons, axes)
   }
 
   /** compiled only */
@@ -192,11 +230,16 @@ class ReadmeSuite extends ProstorAppTests {
   def playLand(app: ProstorApp, camera: FlyingCamera, from: Pga3dPoint, way: Pga3dVector, x: Double, z: Double, point: LandPoint, wheels: FlatArray[Pga3dPoint]): Unit = {
     val land = Land(Lands.island(half = 2500, high = 300, seed = 7), water = 0)
     land.withRoads(Road.asphalt(Array(Pga3dPoint(0, 0, 0), Pga3dPoint(200, 0, 50), Pga3dPoint(500, 0, 0))))
+    val corners = Array(Pga3dPoint(0, 0, 0), Pga3dPoint(50, 0, 0), Pga3dPoint(0, 0, 50))
+    land.withPlots(Plot.rectangle(-60, 200, 60, 320))
+    new Plot(corners, height = (x, z) => 12)
+    land.heightAround(x, z)
     land.withRoads(Road.asphalt(Array(Pga3dPoint(0, 12, 0), Pga3dPoint(90, 17, 20), Pga3dPoint(180, 12, 0)), autoHeight = false))
     val points = Array(Pga3dPoint(0, 0, 0), Pga3dPoint(200, 0, 50), Pga3dPoint(500, 0, 0))
     Road.asphalt(points, width = 12, tilt = RoadTilt.forSpeed(45, most = 0.2))
     new ProstorApp("Island", 640, 360, types = Ground.types ++ Grass.types)
     val ground = new Ground(app, land)
+    ground.look = GroundLook(isSeenByRays = true)
     val grass = new Grass(app, ground.windows, new Wind(app))
     land.at(x, z, point)
     println(land.hit(from, way, within = 200))
@@ -236,6 +279,9 @@ class ReadmeSuite extends ProstorAppTests {
     app.build("oak")(Plants.model(PlantKind.oak))
     woods.near(x, z, radius = 8)(tree => println(tree.trunkRadius))
     woods.push(place)
+    WoodsLook(shareAt = (kind, x, z, at) => if (kind == PlantKind.pine && x > 400) 5 else 1, tallAt = (kind, x, z, at) => 1.1 - at.height / 600)
+    WoodsLook.belts(foot = 0, top = 285, water = 0)
+    new WoodsPlan(land, WoodsLook()).near(x, z, radius = 8)(tree => println(tree.place))
     app.load(file, Scatter(land, spacing = 12, seed = 4)(box)(point => 0.5))
   }
 
@@ -244,6 +290,11 @@ class ReadmeSuite extends ProstorAppTests {
     val sound = new SoundWorld
     app.scope(new SoundDevice(sound))
     sound.space = app.scope(new AcousticWorld(AcousticQuality.Usual, ears = Ears.Headphones))
+    sound.echoBus = new SoundBus("walls", parent = sound.outside)
+    val walls = sound.echoBus
+    walls.effects = ArraySeq(new LowPass(4000), new Compressor())
+    walls.parent = sound.master
+    walls.close()
     val source = sound.play(bell, tower, levelDb = 90)
     val horn = source
     horn.directivity = Directivity(lowDb = -3, highDb = -15)
@@ -252,7 +303,9 @@ class ReadmeSuite extends ProstorAppTests {
     rush.isCarried = true
     sound.add(rush)
     sound.playFlat(SoundStream.open(Path.of("drive.ogg")), isLooped = true)
-    sound.playFlat(new SoundStream(mp3), isLooped = true)
+    val track = sound.playFlat(new SoundStream(mp3), isLooped = true)
+    track.isHeld = !track.isHeld
+    println(track.heardSeconds > 3)
     val car = new CarSources(sound, EngineSound.six)
     car.engine.sound = EngineSound.eight.copy(limitRpm = 7000)
     val text = car.engine.sound.withNumber("exhaust.silencer", 1800).text
@@ -260,7 +313,7 @@ class ReadmeSuite extends ProstorAppTests {
     car.gears.sound = GearSound.straight
     car.engine.sound = EngineSound.four.copy(body = BodySound(levelDb = 74))
     car.engine.sound = EngineSound.six.copy(exhaust = DuctSound.exhaust.copy(pipes = ArraySeq(0.4, 0.9)))
-    val (propeller, air) = (new PropellerVoice(PropellerSound(radius = 1.1)), new WindVoice(WindSound(levelDb = 75)))
+    val (propeller, air) = (new PropellerVoice(PropellerSound(radius = 1.1)), new WindVoice(WindSound()))
     println(s"$propeller $air")
     sound.settings = sound.settings.withVolume("flat", 0.5)
     while (app.nextFrame()) {
@@ -268,7 +321,7 @@ class ReadmeSuite extends ProstorAppTests {
       car.gears.gear = 3
       val pose = camera.pose
       car.follow(pose)
-      car.follow(pose, isCarried = true, echoDb = 6)
+      car.follow(pose, isCarried = true, tyreEchoDb = 16)
       horn.ahead = pose.axisZ
       sound.next(app.dt, camera.pose)
       app.text.line(sound.explain(source), y = 0.03)
@@ -279,6 +332,7 @@ class ReadmeSuite extends ProstorAppTests {
   /** compiled only */
   def hideBehindHouses(acoustics: AcousticWorld, town: Model, box: Pga3dAABB, pose: Pga3dMotor): Unit = {
     acoustics.add(AcousticMesh.of(town))
+    acoustics.hasMirrors = false
     val lorry = acoustics.addMoving(box, AcousticMaterial.steel)
     lorry.move(pose)
   }
@@ -384,10 +438,46 @@ class ReadmeSuite extends ProstorAppTests {
     }
   }
 
+  /** compiled only: `scenery/README.md` */
+  def night(region: Region): Unit = {
+    val sky = new ScenerySky(region.middle, startHour = 21.5)
+    Using.resource(Scenery.app("Night", 1280, 720, environment = sky.environment)) { app =>
+      val scenery = new Scenery(app, region)
+      val eye = new AppEye(app)
+      while (app.nextFrame()) {
+        sky.follow(eye, scenery)
+        val view = app.look(Placement.looking(Pga3dPoint(0, 60, 200), Pga3dPoint(0, 20, 0)).pose)
+        scenery.follow(view)
+        app.draw(view)
+      }
+    }
+  }
+
+  /** compiled only: `scenery/README.md` */
+  def oneHouse(app: ProstorApp, land: Land, x: Double, z: Double, yaw: Double): Unit = {
+    val lamps = new HouseLamps(app)
+    val house = Building.of(GroundShape.rectangle(0, 0, 14, 9), levels = 2, roof = RoofShape.Gabled)
+    val built = app.build("house", Placement.at(x, land.height(x, z), z, yaw))(HouseModel.of(house, below = 3))
+    lamps.light(built)
+    while (app.nextFrame()) {
+      val view = app.look(Placement.looking(Pga3dPoint(x, 40, z + 60), Pga3dPoint(x, 5, z)).pose)
+      lamps.follow(view, app.dt, hour = 22)
+      app.draw(view)
+    }
+  }
+
+  /** compiled only: places of one's own in `docs/wishes.md` */
+  def ownPlaces(app: ProstorApp, lamps: HouseLamps, quay: GroundLine, houses: ArraySeq[Building], home: Building, stand: Placement, basin: GroundShape, district: GroundShape, hills: GroundPoint => Double): ArraySeq[Region] = {
+    val region = Region.of("harbour", streets = ArraySeq(Street.of(quay)), buildings = houses, waters = ArraySeq(RegionWater.of(basin)), ground = hills)
+    val built = app.build("home", stand)(HouseModel.of(home, below = 3))
+    lamps.light(built)
+    ArraySeq(region, region.withBuildings("plan 3", houses, within = district))
+  }
+
   /** compiled only: the lines of `docs/wishes.md` */
   def wishes(options: Seq[String], smoke: Smoke, rubber: GroundTracks, wheelTrack: TrackSource, contact: Pga3dPoint, normal: Pga3dVector, slip: Double, iron: Material, silver: Material, paint: Material, blue: Material, plastic: Material, leaf: Material, lantern: Lamp, lowBeam: Pga3dVector => Double, spots: Pga3dVector => Double, hues: Pga3dVector => LampColor, wetRoad: MaterialType[?],
              places: FlatArray[Placement], bones: FlatArray[Placement], mesh: Mesh, near: Mesh, far: Mesh, sign: Mesh, box: Pga3dAABB, latitude: Double, heavens: Heavens, head: Pga3dMotor, viewpoint: Viewpoint, from: Pga3dPoint, to: Pga3dPoint, text: String,
-             x: Double, z: Double, yaw: Double, steer: Double, rolled: Double, step: () => Unit, pass: TestPass, outlines: ArraySeq[ArraySeq[Pga3dPoint]], color: LinearColor, light: LightSettings, file: Path, folder: Path, read: MemorySegment => Model): Unit = {
+             x: Double, z: Double, yaw: Double, steer: Double, rolled: Double, step: () => Unit, pass: TestPass, outlines: ArraySeq[ArraySeq[Pga3dPoint]], color: LinearColor, light: LightSettings, file: Path, folder: Path, read: MemorySegment => Model, cells: CellRange, thingsIn: (WorldCell, CellForm) => ArraySeq[PartThing], outline: GroundShape): Unit = {
     HeadlessRun.of(options)
     val (run, own) = HeadlessRun.split(options)
     val sky = new EarthSky(heavens, clouds = Clouds(), stars = BrightStars.load(), moonMap = MoonFace.load())
@@ -404,6 +494,14 @@ class ReadmeSuite extends ProstorAppTests {
     app.load(Path.of("tree.glb"), places)
     app.world.add(WorldPart("tile 7", box, PartFile(Path.of("tile-7.glb"))))
     app.world.follow(viewpoint)
+    new CellWorld(app.world, "hills 1", cells, CellForm.doubling(side = 500, most = 32_000))((cell, form) => thingsIn(cell, form))
+    val region = OsmRegion.open(Place.read("50.0865,14.4114"), folder)
+    Scenery.app("Town", 1280, 720)
+    val scenery = new Scenery(app, region)
+    scenery.follow(viewpoint)
+    new Scenery(app, region, SceneryLayer.usual(region) :+ new WindTurbineLayer)
+    new Scenery(app, region, ArraySeq(new HouseLayer("brick 1")((house, usual) => usual.copy(style = HouseStyle.Brick))))
+    HouseBody.of(outline, HouseRoof(RoofShape.Hipped, rise = 3, fall = GroundPoint(0, 1)), bottom = 0, eaves = 6)
     val hills = HeightMap.around(half = 3200, cell = 10)((x, z) => 40 * Math.sin(x / 300) * Math.sin(z / 200))
     app.build("land")(Model(Node("land", parts = hills.tiles("land").map(MeshPart(_, iron)))))
     app.build("wall")(Model(SolidShape.Box.mesh("wall", Pga3dVector(12, 2.4, 0.3)), iron))

@@ -11,7 +11,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import scala.util.Using
 
 class AcousticAllocationSuite extends AnyFunSuite {
-  for (quality <- Seq(AcousticQuality.Light, AcousticQuality.Usual); place <- Seq("in a field", "in a town", "in a tunnel")) test(s"$quality $place: 1000 blocks through the head leave no garbage, ears that change in it too") {
+  for (quality <- Seq(AcousticQuality.Light, AcousticQuality.Usual); place <- Seq("in a field", "in a town", "in a tunnel")) test(s"$quality $place: 1000 blocks through the head leave no garbage, ears and the bus of the walls that change in it too") {
     Using.resource(new AcousticWorld(quality, Ears.Headphones)) { acoustics =>
       if (place == "in a tunnel") Built.tunnel(width = 10, height = 5, length = 200).foreach(acoustics.add(_))
       if (place == "in a town") {
@@ -20,6 +20,7 @@ class AcousticAllocationSuite extends AnyFunSuite {
       }
       val sound = new SoundWorld
       sound.space = acoustics
+      val walls = new SoundBus("walls", sound.outside)
       val clip = tone(500)
       val sources = Array.tabulate(40)(i => sound.play(clip, Pga3dPoint(i, 0, 5), levelDb = 80, isLooped = true))
       val places = Array.tabulate(sources.length, 64)((i, k) => Pga3dPoint(i + 0.2 * Math.abs(k - 32), 0, 5))
@@ -36,6 +37,7 @@ class AcousticAllocationSuite extends AnyFunSuite {
             k += 1
           }
           if (frame % 50 == 0) acoustics.ears = if (frame % 200 == 0) Ears.Speakers else Ears.Headphones
+          if (frame % 20 == 0) sound.echoBus = if (frame % 40 == 0) walls else sound.outside
           mixer.frame(still, blocks = 3)
           frame += 1
           i += 1

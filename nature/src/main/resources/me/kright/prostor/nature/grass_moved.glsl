@@ -68,10 +68,12 @@ vec3 moved(inout VertexPoint at, GrassOwn own) {
   float slide = groundSlide(ground, away, level);
   vec4 look = groundWindow(ground.at[0].looks, p, level);
   vec4 mark = groundWindow(ground.at[0].marks, p, level);
+  float beforePlot = fromPlot(mark, level);
   if (slide > 0.0) {
     look = mix(look, groundWindow(ground.at[0].looks, p, level + 1), slide);
     mark = mix(mark, groundWindow(ground.at[0].marks, p, level + 1), slide);
   }
+  mark.r = shadeAt(ground, p, mark.r);
   float paint = texelFetch(sampler2DArray(arrays[ground.at[0].marks], samplers[push.repeating]), ivec3(ivec2(round(p / groundTexel(level))) & (groundSide - 1), level), 0).a;
   float height = heightAt(ground, p);
   vec3 up = upFrom(look.xy);
@@ -83,7 +85,7 @@ vec3 moved(inout VertexPoint at, GrassOwn own) {
   float bare = bareness(up.y, frame.at[0].rockUnder, noise);
   float litter = litterShare(up.y, noise, mark.r, 0.4);
   float heath = heathShare(height, frame.at[0].heathFrom, noise);
-  float grown = grownAt(look, mark, paint, height, noise, bare, litter, own, p) * mix(1.0, 0.5, heath);
+  float grown = grownAt(look, mark, paint, height, noise, bare, litter, own, p) * mix(1.0, 0.5, heath) * smoothstep(0.0, 0.2, beforePlot);
   float farness = smoothstep(0.45, 1.0, far / frame.at[0].end);
   grown *= 1.0 - farness;
 

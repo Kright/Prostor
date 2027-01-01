@@ -62,18 +62,23 @@ final class ModelCache(val folder: Path, maxBytes: Long = ModelCache.defaultByte
   def open(source: ModelSource, executor: Executor, settings: ImportSettings = ImportSettings()): PackedModel = {
     val sources = sourcesOf(source, settings)
     def found: Option[PackedModel] = try Option(findPacked(source, settings, sources, executor, needs = _ => ())) catch { case _: (IOException | RuntimeException) => None }
-    turnOf(source, settings).findOrMake(found.filter(_.head.images.forall(image => Files.exists(images.file(image.content))))) {
+    def whole: Option[PackedModel] = found.filter(_.head.images.forall(image => Files.exists(images.file(image.content))))
+    turnOf(source, settings).findOrMake(whole) {
       ModelImport.loadNatives()
       Using.resource(Arena.ofShared()) { memory =>
         given Arena = memory
-        store(source, settings, make(source, sources, executor, settings, (_, _) => (), needs = _ => ()), sources)
+        val model = make(source, sources, executor, settings, (_, _) => (), needs = _ => ())
+        // another program may have made it meanwhile, and reads it
+        whole.getOrElse(store(source, settings, model, sources))
       }
-      PackedModel.open(file(source, settings)).nn
     }
   }
 
-  /** What was read of it is spoilt: [[open]] will make it anew, and those of its images that are not whole. */
-  def discard(packed: PackedModel): Unit = Files.deleteIfExists(packed.file)
+  /** What was read of it is spoilt: [[open]] will make it anew, and those of its images that are not whole. A file that another program has put in its place stays. */
+  def discard(packed: PackedModel): Unit = {
+    val there = try Option(PackedModel.open(packed.file)) catch { case _: (IOException | RuntimeException) => None }
+    if (there.exists(_.head.pieces == packed.head.pieces)) Files.deleteIfExists(packed.file)
+  }
 
   /** Whether to call [[trim]]: when nobody waits for a model for the first time, and then with each 1/16 of the bound that was used more. */
   def isTrimDue(isQuiet: Boolean): Boolean = files.isTrimDue(isQuiet)
@@ -143,14 +148,19 @@ final class ModelCache(val folder: Path, maxBytes: Long = ModelCache.defaultByte
       ModelImport.prepare(source.read(new ModelFiles(needs, sources.open))(using raw), executor, settings, images, tell)
     }
 
-  private def store(source: ModelSource, settings: ImportSettings, model: Model, sources: ModelSources): Unit = {
+  /** @return what was written, whatever another program puts in its place */
+  private def store(source: ModelSource, settings: ImportSettings, model: Model, sources: ModelSources): PackedModel = {
     val file = source.file
     require(file == null || sources.hasOpened(file), s"the reader of $source did not open that file by its `ModelFiles`: a change of it would not be seen")
 
     val target = this.file(source, settings)
-    WrittenBeside(target)(PackedModel.write(_, model, key(source, settings), sources.all, images))
+    val packed = WrittenBeside(target) { beside =>
+      PackedModel.write(beside, model, key(source, settings), sources.all, images)
+      PackedModel.open(beside).nn
+    }
     files.use(target)
     sources.saveStamps(sources.all)
+    packed.at(target)
   }
 }
 

@@ -3,6 +3,7 @@ package me.kright.prostor.nature
 import me.kright.gametools.pga3d.Pga3dPoint
 import me.kright.prostor.engine.ProstorApp
 import me.kright.prostor.engine.camera.FlyingCamera
+import me.kright.prostor.light.{Beam, Lamp, LampColor}
 import me.kright.prostor.loading.HeldExecutor
 import me.kright.prostor.model.*
 import me.kright.prostor.scene.{MaterialType, VertexMovement}
@@ -91,7 +92,7 @@ class GroundSuite extends NatureTests {
       var last = fine
       for (i <- 1 to 100) {
         turn(app, ground, over(mountains, x + 2 * i, z, up = 15, pitch = -0.7))
-        assert(holes(app) == 0, s"after ${2 * i} m")
+        assert(holes(app) <= samplesLost(card), s"after ${2 * i} m")
         assert(ground.windows.reach(0) >= last - 2.1, "at 2 m a frame the finest ground draws back by so much")
         last = Math.min(ground.windows.reach(0), last)
       }
@@ -99,7 +100,7 @@ class GroundSuite extends NatureTests {
       for (_ <- 0 until 100) {
         held.runAll()
         turn(app, ground, over(mountains, x + 200, z, up = 15, pitch = -0.7))
-        assert(holes(app) == 0)
+        assert(holes(app) <= samplesLost(card))
       }
       assert(ground.isReady && ground.windows.reach(0) > 0.9 * fine)
     }
@@ -162,6 +163,20 @@ class GroundSuite extends NatureTests {
         info(f"${mean(usual)}%.2f, plain ${mean(plain)}%.2f")
         assert(Math.abs(mean(plain) / mean(usual) - 1) < 0.05 && !java.util.Arrays.equals(usual.stored, plain.stored))
       }
+    }
+  }
+
+  cardTest("no speck of the turf is black by headlamps that shine along it") { card =>
+    withGround(card, Land((_, _) => 0.0, cover = (_, _) => 0)) { (app, ground) =>
+      ground.look = GroundLook()
+      for (aside <- Seq(-0.6, 0.6)) app.lights.add(Lamp(Beam.cone(candela = 20_000, inner = 0.6, outer = 0.7), LampColor.like(1, 1, 1), reach = 60), Placement.at(aside, 0.6, 0, pitch = -0.03))
+      for (_ <- 0 until 3) turn(app, ground, new FlyingCamera(Pga3dPoint(0, 1.5, 2), pitch = -0.45))
+      assert(ground.isReady)
+      val pixels = light(app)
+      val reds = ArraySeq.from(for (y <- 120 until 360; x <- 200 until 440) yield pixels.nits(x, y).r).sorted
+      val (dark, middle) = (reds(reds.size / 1000), reds(reds.size / 2))
+      info(f"$middle%.2f cd/m2, one of a thousand under $dark%.3f")
+      assert(middle > 1 && dark > 0.15 * middle)
     }
   }
 

@@ -82,8 +82,10 @@ Surface surface(SurfacePoint at, MaterialRow row, WaterOwn own) {
     float isUnder = smoothstep(0.0, 0.03, depth);
     if (isUnder < 1.0) {
       vec3 fine = noiseOf(own.noise, p / 13.0, slopes / 13.0).rgb;
-      vec3 dry = normalize(normalAt(ground, p) + 1.5 * (levelLean(sand.xy) + 0.12 * levelLean(fine.rg) * (1.0 - smoothstep(1.0, 5.0, max(length(slopes[0]), length(slopes[1]))))));
+      vec3 up = normalAt(ground, p);
+      vec3 dry = normalize(up + 1.5 * (levelLean(sand.xy) + 0.12 * levelLean(fine.rg) * (1.0 - smoothstep(1.0, 5.0, max(length(slopes[0]), length(slopes[1]))))));
       s.normal = normalize(mix(dry, normal, isUnder));
+      s.evenNormal = normalize(mix(up, normal, isUnder));
       s.roughness = mix(mix(0.95, 0.35, isWet), s.roughness, isUnder);
       s.occlusion = mix(mix(0.70, 1.0, smoothstep(0.05, 0.6, sand.b)), 1.0, isUnder);
     }

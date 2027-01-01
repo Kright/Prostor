@@ -11,13 +11,13 @@ import scala.util.Using
 
 class PhononNativesSuite extends AnyFunSuite {
   for ((system, library, sum) <- Seq(
-    ("linux", "libphonon.so", "34254aedacc543722d8e3486b4cb09e22d08f0c56acfb7297fb856f0d1ad8b20"),
-    ("windows", "phonon.dll", "a70a52098dd367d7064639d41746d5ac56b03afa36cf574a76f7c884c08826c5"),
+    ("linux", "libphonon.so", "c15a37f982c6e1cf999fdce09f8d51f64999b72bfcffadf73812c097bb365e34"),
+    ("windows", "phonon.dll", "4d61a9cff630cdb277746599838f0d6efef209edfa0d8f9c0a7dcc330447f7cc"),
   )) {
     test(s"the library for $system is to the bit what was tested as ${PhononLibrary.build}") {
       val Seq(resource) = resources(s"$system/x64/me/kright/prostor/acoustics/$library"): @unchecked
       val found = MessageDigest.getInstance("SHA-256").nn.digest(bytesOf(resource))
-      assert((PhononLibrary.build, HexFormat.of().nn.formatHex(found)) == ("4.8.1-5", sum), "another library has another number of the build")
+      assert((PhononLibrary.build, HexFormat.of().nn.formatHex(found)) == ("4.8.1-7", sum), "another library has another number of the build")
     }
 
     test(s"the licences of what is in that for $system are beside it, and nothing of Intel or MySOFA is in it") {

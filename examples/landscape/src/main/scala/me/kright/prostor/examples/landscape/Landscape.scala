@@ -5,7 +5,6 @@ import me.kright.gametools.pga3d.Pga3dPoint
 import me.kright.prostor.engine.*
 import me.kright.prostor.engine.camera.FlyingCamera
 import me.kright.prostor.examples.islands.CameraSticks
-import me.kright.prostor.examples.sounds.Gamepad
 import me.kright.prostor.nature.*
 import me.kright.prostor.sky.*
 import org.lwjgl.glfw.GLFW.{GLFW_KEY_B, GLFW_KEY_G, GLFW_KEY_L, GLFW_KEY_T}
@@ -48,14 +47,12 @@ def playLandscape(app: ProstorApp, sky: EarthSky, camera: FlyingCamera, speed: D
   var nextView = BridgeView.Seat
   val headlamps = new Headlamps(app, areLampsOn)
   val foot = FlatArray.from(ArraySeq(camera.position))
-  val pad = new Gamepad
-  val sticks = new CameraSticks(pad)
+  val sticks = new CameraSticks(app.input.pad)
 
   while (app.nextFrame()) {
     eye.follow()
     sky.advance(app.dt)
     camera.fly(app.input, app.dt)
-    pad.read(app.input)
     sticks.move(camera, app.dt)
     if (speed > 0) {
       val to = camera.position + camera.pose.axisZ * (speed * app.dt)

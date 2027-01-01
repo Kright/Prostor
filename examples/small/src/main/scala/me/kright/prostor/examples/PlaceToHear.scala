@@ -5,20 +5,20 @@ import me.kright.prostor.model.*
 import java.lang.foreign.Arena
 import scala.collection.immutable.ArraySeq
 
-/** Where one stands at the origin, looking along +z, and a car drives by from the left to the right and back.
+/** Where one stands at the origin, looking along +z, and a car drives by from the left to the right and back, or where one rides in it, from the left to the right again and again.
  *
  * @param carZ     metres ahead that it drives
  * @param hasLorry one drives the other way, between
  * @param solids   the picture, and the walls as they are heard */
-final class PlaceToHear(val name: String, val words: String, val carZ: Double, val hasLorry: Boolean, solids: ArraySeq[MeshPart]) {
+final class PlaceToHear(val name: String, val words: String, val carZ: Double, val hasLorry: Boolean, solids: ArraySeq[MeshPart], val isRidden: Boolean = false) {
+  /** of the way of the car, metres */
+  val halfWay: Double = if (isRidden) 125 else 55
+
   val model: Model = new Model(Node(name, parts = solids))
 }
 
 
 object PlaceToHear {
-  /** half of the way of the car, metres */
-  val halfWay = 55.0
-
   // an acoustic material goes by a word in the name
   private val asphalt = Material("asphalt", baseColor = LinearColor(0.06, 0.06, 0.06), roughness = 0.9)
   private val grass = Material("grass", baseColor = LinearColor(0.08, 0.16, 0.03), roughness = 0.9)
@@ -42,7 +42,16 @@ object PlaceToHear {
   def house(using Arena): PlaceToHear = new PlaceToHear("house", "you stand before a house: the car goes behind it, the lorry between you and the knocks", carZ = 22, hasLorry = true,
     solids = ground(grass) ++ road(z = 22) ++ road(z = 5) :+ MeshPart(SolidMesh.box("wall", -10, 0, 10, 6, 7, 17), brick))
 
-  def all(using Arena): ArraySeq[PlaceToHear] = ArraySeq(field, street, tunnel, house)
+  /** walls stand 2 m from the middle of the car, on its left side */
+  def ride(using Arena): PlaceToHear = {
+    val posts = for (i <- ArraySeq.range(0, 10)) yield wayside(30 - i * 10.0, 30.4 - i * 10)
+    new PlaceToHear("ride", "you ride at 100 km/h: a wall with a gap, posts ten metres apart, a wall again", carZ = 4, hasLorry = false, isRidden = true,
+      solids = ground(grass) ++ road(z = 4) ++ posts ++ ArraySeq(wayside(83, 110), wayside(40, 77), wayside(-115, -70)))
+  }
+
+  def all(using Arena): ArraySeq[PlaceToHear] = ArraySeq(field, street, tunnel, house, ride)
+
+  private def wayside(from: Double, to: Double)(using Arena): MeshPart = MeshPart(SolidMesh.box("wayside", from, 0, 6, to, 2, 6.3), concrete)
 
   private def ground(material: Material)(using Arena): ArraySeq[MeshPart] = ArraySeq(MeshPart(SolidMesh.box("ground", -300, -1, -300, 300, 0, 300), material))
 

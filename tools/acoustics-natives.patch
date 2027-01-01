@@ -480,10 +480,10 @@ index 56e5f23..51d0206 100644
  #include <flatbuffers/flatbuffers.h>
 diff --git a/core/src/core/prostor_flight.cpp b/core/src/core/prostor_flight.cpp
 new file mode 100644
-index 0000000..d1129da
+index 0000000..1b67cd8
 --- /dev/null
 +++ b/core/src/core/prostor_flight.cpp
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,75 @@
 +//
 +// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
 +//
@@ -527,6 +527,13 @@ index 0000000..d1129da
 +    return closure(found);
 +}
 +
++void IPLCALL iplSimulatorLeaveOutImages(IPLSimulator simulator,
++                                        IPLfloat32 none,
++                                        IPLfloat32 all)
++{
++    static_cast<api::CSimulator*>(reinterpret_cast<api::ISimulator*>(simulator))->mHandle.get()->leaveOutImages(none, all);
++}
++
 +void IPLCALL iplSourceGetEnergies(IPLSource source,
 +                                  IPLint32 numTimes,
 +                                  IPLfloat32* energies)
@@ -554,10 +561,10 @@ index 0000000..d1129da
 +}
 diff --git a/core/src/core/prostor_flight.h b/core/src/core/prostor_flight.h
 new file mode 100644
-index 0000000..e5a47ab
+index 0000000..cae6994
 --- /dev/null
 +++ b/core/src/core/prostor_flight.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,62 @@
 +//
 +// Copyright 2026 Igor Slobodskov, for Prostor. Not a part of Steam Audio by Valve.
 +//
@@ -610,6 +617,12 @@ index 0000000..e5a47ab
 +
 +    \param  energies    One for each band of each of `numTimes` parts. */
 +IPLAPI void IPLCALL iplSourceGetEnergies(IPLSource source, IPLint32 numTimes, IPLfloat32* energies);
++
++/** Who hears the mirror image of a source behind a near wall by itself does not want it once more among the echoes. From the next run on, for walls within 30 degrees of upright.
++
++    \param  none        Metres from the listener to the image: nearer ones are left out of the first bounce, though not what the wall scatters. At first 0.
++    \param  all         From here on they are whole; between the two the root of their energy is an even quarter of a sine. */
++IPLAPI void IPLCALL iplSimulatorLeaveOutImages(IPLSimulator simulator, IPLfloat32 none, IPLfloat32 all);
 +
 +#ifdef __cplusplus
 +}
@@ -1353,14 +1366,14 @@ index ac99246..3268df4 100644
  
  }
 diff --git a/core/src/core/reflection_simulator.cpp b/core/src/core/reflection_simulator.cpp
-index 6d1b832..87b5e50 100644
+index 6d1b832..ce1592a 100644
 --- a/core/src/core/reflection_simulator.cpp
 +++ b/core/src/core/reflection_simulator.cpp
 @@ -14,9 +14,12 @@
  // limitations under the License.
  //
  
-+// Changed for Prostor: the first hit has more rays than those after it, and long tails few; what comes within 10 ms of the sound itself is left out; what still flies is counted.
++// Changed for Prostor: the first hit has more rays than those after it, and long tails few; what comes within 10 ms of the sound itself is left out, and images that somebody else makes; what still flies is counted; a mirror is met by a beam as wide as what its ray stands for.
 +
  #include "reflection_simulator.h"
  
@@ -1369,27 +1382,45 @@ index 6d1b832..87b5e50 100644
  #include "propagation_medium.h"
  #include "sh.h"
  #include "profiler.h"
-@@ -39,6 +42,113 @@ const float IReflectionSimulator::kListenerRadius = 0.1f;
+@@ -39,6 +42,137 @@ const float IReflectionSimulator::kListenerRadius = 0.1f;
  
  const int ReflectionSimulator::kRayBatchSize = 32;
  
 +// An ear takes what comes so soon after a sound for the sound itself, and a response of noise cannot be so exact: over flat ground there is nothing else, so there it stays silent.
 +static const float kEarliest = 1e-2f;
 +
++// Metres from the listener to the mirror image of the source behind a wall.
++static float imageDistance(const Vector3f& listener,
++                           const Vector3f& source,
++                           const Vector3f& point,
++                           const Vector3f& normal)
++{
++    return sqrtf((source - listener).lengthSquared() + 4.0f * Vector3f::dot(source - point, normal) * Vector3f::dot(listener - point, normal));
++}
++
 +// So the ground under a car, or a wall beside it, answers nothing by itself: what it scatters from farther away comes later, but is little, and would be a tail of a flat field.
 +static bool isOneWithTheSound(const Vector3f& listener,
 +                              const Vector3f& source,
-+                              const Vector3f& point,
-+                              const Vector3f& normal)
++                              float image)
 +{
-+    const auto distance = (source - listener).length();
-+    const auto image = sqrtf(distance * distance + 4.0f * Vector3f::dot(source - point, normal) * Vector3f::dot(listener - point, normal));
-+    return (image - distance) / PropagationMedium::kSpeedOfSound < kEarliest;
++    return (image - (source - listener).length()) / PropagationMedium::kSpeedOfSound < kEarliest;
 +}
 +
-+// The lobe around a mirrored ray is counted by the vector halfway, and the more a ray grazes the wall the less that turns as the ray does. In the original this is left out, so what goes along a street
-+// or a tunnel lost up to 6 dB. The least cosine that is made up for.
-+static const float kGrazing = 0.05f;
++// The energy of an image that somebody else makes heard as long as it is near: NearWalls of Prostor has the rest of it.
++static float imageShare(float image,
++                        float none,
++                        float all)
++{
++    if (image >= all)
++        return 1.0f;
++    if (image <= none)
++        return 0.0f;
++    const auto root = sinf(0.5f * Math::kPi * (image - none) / (all - none));
++    return root * root;
++}
++
++// Of the height of a normal: 30 degrees off upright.
++static const float kUpright = 0.5f;
 +
 +// What a ray brings at each of its hits is little, unless it meets a mirror just so: many are wanted for the first echo, few for the tail. So of all that have met something every fourth goes on, and
 +// after 8, 16, 32, 64, 128 and 256 bounces each time every second of these, with the energy of those that end. They are chosen by parity, for what goes on has to be spread over the sphere as evenly as all.
@@ -1431,17 +1462,23 @@ index 6d1b832..87b5e50 100644
 +    return (bounce == 1) ? 0.25f : (bounce >= 8 && (bounce & (bounce - 1)) == 0 && bounce <= 256) ? 0.5f : 1.0f;
 +}
 +
-+// So many go on after a bounce. A lobe is at least as wide as the part of the sphere that its ray stands for, 8 pi / (exponent + 2): else a single one that goes to and fro between two walls beside the
-+// source brings now and then what many should, and a late echo is louder than an early one.
-+static float raysLeft(int rays, int bounce)
++// Of what a mirror throws back, by direction: the integral over all directions before the wall is 1, for what would go under it is thrown up. The original counts by the vector halfway and needs a
++// division by the cosine of the angle of incidence, so a ray that grazes the road brings ten times as much, but seldom.
++static float lobe(const Vector3f& in,
++                  const Vector3f& out,
++                  const Vector3f& normal,
++                  float solidAngle)
 +{
-+    auto left = static_cast<float>(rays);
-+    for (auto i = 1; i <= bounce; i = std::max(8, 2 * i))
-+    {
-+        left *= shareGoingOn(i);
-+    }
-+    return left;
++    const auto sharpness = 2.0f * Math::kPi / solidAngle;
++    const auto along = Vector3f::dot(out, Vector3f::reflect(in, normal));
++    const auto under = along + 2.0f * Vector3f::dot(out, normal) * Vector3f::dot(in, normal);
++    return (expf(sharpness * (along - 1.0f)) + expf(sharpness * (under - 1.0f))) / (solidAngle * (1.0f - expf(-2.0f * sharpness)));
 +}
++
++// Steradians. That of the lobe of the original, at a right angle; the half of a sphere; and what a single ray that was scattered stands for.
++static const float kNarrowest = 8.0f * Math::kPi / 102.0f;
++static const float kWidest = 2.0f * Math::kPi;
++static const float kScattered = 1.0f;
 +
 +// Of a ray between two hits, that has gone so many metres before the first of them.
 +static void count(vector<IPLFlight>& flights,
@@ -1483,7 +1520,7 @@ index 6d1b832..87b5e50 100644
  ReflectionSimulator::ReflectionSimulator(int maxNumRays,
                                           int numDiffuseSamples,
                                           float maxDuration,
-@@ -190,6 +300,12 @@ void ReflectionSimulator::simulate(const IScene& scene,
+@@ -190,6 +324,12 @@ void ReflectionSimulator::simulate(const IScene& scene,
          }
      }
  
@@ -1496,22 +1533,57 @@ index 6d1b832..87b5e50 100644
      mNumJobsRemaining = 0;
  
      for (auto i = 0; i < numRays; i += kRayBatchSize)
-@@ -327,8 +443,9 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+@@ -258,6 +398,7 @@ void ReflectionSimulator::simulate(const IScene& scene,
+         }
+ 
+         auto accumDistance = 0.0f;
++        Beam beam(mNumRays);
+ 
+         for (auto j = 0; j < numBounces; ++j)
+         {
+@@ -280,7 +421,7 @@ void ReflectionSimulator::simulate(const IScene& scene,
+ 
+             if (j < numBounces - 1)
+             {
+-                bounce(scene, j, hit, hitPoint, 0, ray, accumEnergy, accumDistance);
++                bounce(scene, j, hit, hitPoint, 0, ray, beam, accumEnergy, accumDistance);
+             }
+         }
+     }
+@@ -315,6 +456,7 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+         }
+ 
+         float accumDistance = 0.0f;
++        Beam beam(mNumRays);
+ 
+         for (auto j = 0; j < mNumBounces; ++j)
+         {
+@@ -327,8 +469,9 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
              {
                  float energy[Bands::kNumBands] = { 0 };
                  auto delay = 0.0f;
 +                auto even = 0.0f;
  
 -                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay))
-+                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay, even))
++                if (!shade(scene, ray, j, k, hit, hitPoint, beam, accumEnergy, accumDistance, scalar, energy, delay, even))
                      continue;
  
                  image[i][0] += energy[0];
-@@ -369,14 +486,26 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+@@ -338,7 +481,7 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+ 
+             if (j < mNumBounces - 1)
+             {
+-                bounce(scene, j, hit, hitPoint, threadId, ray, accumEnergy, accumDistance);
++                bounce(scene, j, hit, hitPoint, threadId, ray, beam, accumEnergy, accumDistance);
+             }
+         }
+     }
+@@ -369,14 +512,28 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
          }
  
          float accumDistance = 0.0f;
 +        auto share = 1.0f;
++        Beam beam(mNumRays);
  
          for (auto j = 0; j < mNumBounces; ++j)
          {
@@ -1523,6 +1595,7 @@ index 6d1b832..87b5e50 100644
 +                accumEnergy[band] /= shareGoingOn(j);
 +            }
 +            share /= shareGoingOn(j);
++            beam.solidAngle /= shareGoingOn(j);
 +
              Hit hit;
              Vector3f hitPoint;
@@ -1534,14 +1607,14 @@ index 6d1b832..87b5e50 100644
              if (cancel)
                  return;
  
-@@ -384,10 +513,16 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+@@ -384,10 +541,16 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
              {
                  float energy[Bands::kNumBands] = { 0 };
                  auto delay = 0.0f;
 +                auto even = 0.0f;
  
 -                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay))
-+                if (!shade(scene, ray, j, k, hit, hitPoint, accumEnergy, accumDistance, scalar, energy, delay, even))
++                if (!shade(scene, ray, j, k, hit, hitPoint, beam, accumEnergy, accumDistance, scalar, energy, delay, even))
                      continue;
  
 +                if (isInWindow(delay))
@@ -1552,7 +1625,16 @@ index 6d1b832..87b5e50 100644
                  auto& energyField = *mThreadState[threadId].energyFields[k];
  
                  auto bin = static_cast<int>(floorf(delay / EnergyField::kBinDuration));
-@@ -420,16 +555,39 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+@@ -408,7 +571,7 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
+ 
+             if (j < mNumBounces - 1)
+             {
+-                bounce(scene, j, hit, hitPoint, threadId, ray, accumEnergy, accumDistance);
++                bounce(scene, j, hit, hitPoint, threadId, ray, beam, accumEnergy, accumDistance);
+ 
+                 if (cancel)
+                     return;
+@@ -420,16 +583,52 @@ void ReflectionSimulator::simulateJob(const IScene& scene,
  void ReflectionSimulator::finalizeJob(EnergyField* const* energyFields,
                                        std::atomic<bool>& cancel)
  {
@@ -1589,10 +1671,28 @@ index 6d1b832..87b5e50 100644
 +    return sum;
 +}
 +
++// Twice what a ray has of the sphere, so that neighbours overlap.
++ReflectionSimulator::Beam::Beam(int numRays)
++    : solidAngle(2.0f * 4.0f * Math::kPi / numRays)
++{}
++
++// With this a ray brings from a mirror half of what the image behind it does at most, however near to the source it ends: its neighbours, which miss, stand for the rest.
++float ReflectionSimulator::Beam::solidAngleAt(float hitDistance,
++                                              float hitToSourceDistance) const
++{
++    const auto ratio = (distance + hitDistance + hitToSourceDistance) / hitToSourceDistance;
++    return std::min(std::max(solidAngle * ratio * ratio, kNarrowest), kWidest);
++}
++
  bool ReflectionSimulator::trace(const IScene& scene,
                                  const Ray& ray,
                                  int bounce,
-@@ -486,7 +644,8 @@ bool ReflectionSimulator::shade(const IScene& scene,
+@@ -482,11 +681,13 @@ bool ReflectionSimulator::shade(const IScene& scene,
+                                 int sourceIndex,
+                                 const Hit& hit,
+                                 const Vector3f& hitPoint,
++                                const Beam& beam,
+                                 const float* accumEnergy,
                                  float accumDistance,
                                  float scalar,
                                  float* energy,
@@ -1602,27 +1702,36 @@ index 6d1b832..87b5e50 100644
  {
      const auto& listener = *mListener;
  
-@@ -494,6 +653,9 @@ bool ReflectionSimulator::shade(const IScene& scene,
+@@ -494,6 +695,18 @@ bool ReflectionSimulator::shade(const IScene& scene,
      if (Vector3f::dot(hit.normal, hitToSource) < 0.0f)
          return false;
  
-+    if (bounce == 0 && isOneWithTheSound(listener.origin, mSources[sourceIndex].origin, hitPoint, hit.normal))
-+        return false;
++    auto mirrored = 1.0f;
++    if (bounce == 0)
++    {
++        const auto image = imageDistance(listener.origin, mSources[sourceIndex].origin, hitPoint, hit.normal);
++        if (isOneWithTheSound(listener.origin, mSources[sourceIndex].origin, image))
++            return false;
++        if (fabsf(hit.normal.y()) < kUpright)
++        {
++            mirrored = imageShare(image, mNoImageUntil, mAllImagesFrom);
++        }
++    }
 +
      auto hitToSourceDistance = hitToSource.length();
      if (hitToSourceDistance <= mIrradianceMinDistance)
          return false;
-@@ -504,7 +666,8 @@ bool ReflectionSimulator::shade(const IScene& scene,
+@@ -503,8 +716,7 @@ bool ReflectionSimulator::shade(const IScene& scene,
+         return false;
  
      auto diffuseTerm = (1.0f / Math::kPi) * hit.material->scattering * std::max(Vector3f::dot(hit.normal, shadowRay.direction), 0.0f);
-     auto halfVector = Vector3f::unitVector((shadowRay.direction - ray.direction) * 0.5f);
+-    auto halfVector = Vector3f::unitVector((shadowRay.direction - ray.direction) * 0.5f);
 -    auto specularTerm = ((kSpecularExponent + 2.0f) / (8.0f * Math::kPi)) * (1.0f - hit.material->scattering) * powf(Vector3f::dot(halfVector, hit.normal), kSpecularExponent);
-+    const auto exponent = std::min(kSpecularExponent, 2.0f * raysLeft(mNumRays, bounce) - 2.0f);
-+    auto specularTerm = ((exponent + 2.0f) / (8.0f * Math::kPi)) * (1.0f - hit.material->scattering) * powf(Vector3f::dot(halfVector, hit.normal), exponent) / std::max(Vector3f::dot(halfVector, shadowRay.direction), kGrazing);
++    auto specularTerm = mirrored * (1.0f - hit.material->scattering) * lobe(ray.direction, shadowRay.direction, hit.normal, beam.solidAngleAt(hit.distance, hitToSourceDistance));
      auto attenuation = 1.0f / std::max(hitToSourceDistance, mIrradianceMinDistance);
      auto distanceTerm = (1.0f / (4.0f * Math::kPi)) * (attenuation * attenuation);
      auto directivityTerm = mDirectivities[sourceIndex].evaluateAt(hitPoint, mSources[sourceIndex]);
-@@ -515,10 +678,12 @@ bool ReflectionSimulator::shade(const IScene& scene,
+@@ -515,10 +727,12 @@ bool ReflectionSimulator::shade(const IScene& scene,
          energy[j] = frequencyIndependentTerm * (1.0f - hit.material->absorption[j]) * accumEnergy[j];
      }
  
@@ -1636,15 +1745,37 @@ index 6d1b832..87b5e50 100644
  }
  
  void ReflectionSimulator::bounce(const IScene& scene,
+@@ -527,6 +741,7 @@ void ReflectionSimulator::bounce(const IScene& scene,
+                                  const Vector3f& hitPoint,
+                                  int threadId,
+                                  Ray& ray,
++                                 Beam& beam,
+                                  float* accumEnergy,
+                                  float& accumDistance)
+ {
+@@ -543,10 +758,13 @@ void ReflectionSimulator::bounce(const IScene& scene,
+     {
+         auto diffuseSampleIndex = mThreadState[threadId].rng.uniformRandom() % mNumDiffuseSamples;
+         ray.direction = Sampling::transformHemisphereSample(mDiffuseSamples[diffuseSampleIndex], hit.normal);
++        beam.solidAngle = std::max(beam.solidAngle, kScattered);
++        beam.distance = 0.0f;
+     }
+     else
+     {
+         ray.direction = Vector3f::reflect(ray.direction, hit.normal);
++        beam.distance += hit.distance;
+     }
+ }
+ 
 diff --git a/core/src/core/reflection_simulator.h b/core/src/core/reflection_simulator.h
-index a161bbd..159d9b5 100644
+index a161bbd..7bbec06 100644
 --- a/core/src/core/reflection_simulator.h
 +++ b/core/src/core/reflection_simulator.h
 @@ -14,11 +14,14 @@
  // limitations under the License.
  //
  
-+// Changed for Prostor: it counts what still flies.
++// Changed for Prostor: it counts what still flies, and what a ray stands for.
 +
  #pragma once
  
@@ -1655,7 +1786,7 @@ index a161bbd..159d9b5 100644
  #include "sampling.h"
  #include "scene.h"
  
-@@ -84,6 +87,12 @@ public:
+@@ -84,6 +87,16 @@ public:
                            float irradianceMinDistance,
                            vector<Ray>& escapedRays) = 0;
  
@@ -1665,29 +1796,62 @@ index a161bbd..159d9b5 100644
 +        return {};
 +    }
 +
++    // Of the first bounce at walls that stand upright, by how far the image is: iplSimulatorLeaveOutImages.
++    virtual void leaveOutImages(float none, float all)
++    {}
++
      static const float kHitSurfaceOffset;
      static const float kSpecularExponent;
      static const float kSourceRadius;
-@@ -146,6 +155,8 @@ public:
+@@ -146,6 +159,14 @@ public:
                            float irradianceMinDistance,
                            vector<Ray>& escapedRays) override;
  
 +    virtual vector<IPLFlight> flights() const override;
 +
++    virtual void leaveOutImages(float none, float all) override
++    {
++        mNoImageUntil = none;
++        mAllImagesFrom = all;
++    }
++
  private:
      static const int kRayBatchSize;
  
-@@ -153,6 +164,9 @@ private:
+@@ -153,8 +174,27 @@ private:
      {
          RandomNumberGenerator rng;
          Array<unique_ptr<EnergyField>> energyFields;
 +        vector<IPLFlight> flights;
 +        // by source, what it brings within the window of prostor_late, were each hit to scatter evenly
 +        vector<float> evenEnergies;
++    };
++
++    // All directions that a ray stands for: from the listener, or from where it was scattered last.
++    struct Beam
++    {
++        explicit Beam(int numRays);
++
++        // The lobe of a mirror that is as wide at the source as the beam.
++        float solidAngleAt(float hitDistance,
++                           float hitToSourceDistance) const;
++
++        float solidAngle;
++        // that it has gone before this hit
++        float distance = 0.0f;
      };
  
++    float mNoImageUntil = 0.0f;
++    float mAllImagesFrom = 0.0f;
      int mMaxNumRays;
-@@ -210,7 +224,8 @@ private:
+     int mNumDiffuseSamples;
+     float mMaxDuration;
+@@ -206,11 +246,13 @@ private:
+                int sourceIndex,
+                const Hit& hit,
+                const Vector3f& hitPoint,
++               const Beam& beam,
+                const float* accumEnergy,
                 float accumDistance,
                 float scalar,
                 float* energy,
@@ -1697,6 +1861,14 @@ index a161bbd..159d9b5 100644
  
      void bounce(const IScene& scene,
                  int bounce,
+@@ -218,6 +260,7 @@ private:
+                 const Vector3f& hitPoint,
+                 int threadId,
+                 Ray& ray,
++                Beam& beam,
+                 float* accumEnergy,
+                 float& accumDistance);
+ };
 diff --git a/core/src/core/sampling.cpp b/core/src/core/sampling.cpp
 index a36904d..7908bc2 100644
 --- a/core/src/core/sampling.cpp
@@ -1720,7 +1892,7 @@ index a36904d..7908bc2 100644
      , mUniformDistributionNormalized(0.0f, 1.0f)
  {}
 diff --git a/core/src/core/simulation_manager.h b/core/src/core/simulation_manager.h
-index 080c01f..291a770 100644
+index 080c01f..a0df0ca 100644
 --- a/core/src/core/simulation_manager.h
 +++ b/core/src/core/simulation_manager.h
 @@ -14,6 +14,8 @@
@@ -1732,13 +1904,18 @@ index 080c01f..291a770 100644
  #pragma once
  
  #include "direct_simulator.h"
-@@ -190,6 +192,11 @@ public:
+@@ -190,6 +192,16 @@ public:
  
      void simulatePathing(SimulationData& source, ProbeNeighborhood& sourceProbeNeighborhood, ProbeNeighborhood& listenerProbeNeighborhood);
  
 +    vector<IPLFlight> flights() const
 +    {
 +        return mReflectionSimulator->flights();
++    }
++
++    void leaveOutImages(float none, float all)
++    {
++        mReflectionSimulator->leaveOutImages(none, all);
 +    }
 +
  private:

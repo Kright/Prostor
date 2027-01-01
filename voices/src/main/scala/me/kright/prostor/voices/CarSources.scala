@@ -48,8 +48,12 @@ final class CarSources(world: SoundWorld, engineSound: EngineSound = EngineSound
     for (source <- sources.head.sources if source.output == EngineVoice.exhaust) source.directivity = told
   }
 
-  /** once a frame, before `next` of the world: [[VoiceSources.follow]] */
-  def follow(pose: Pga3dMotor, isCarried: Boolean = false, echoDb: Double = 0): Unit = sources.foreach(_.follow(pose, isCarried, echoDb))
+  /** Once a frame, before `next` of the world: [[VoiceSources.follow]].
+   *
+   * @param tyreEchoDb how much louder walls get the tyres than who listens: as much as their bus is turned down for a seat, for the body is between. The engine needs none */
+  def follow(pose: Pga3dMotor, isCarried: Boolean = false, tyreEchoDb: Double = 0): Unit =
+    // the tyres are the last ones
+    for (i <- sources.indices) sources(i).follow(pose, isCarried, echoDb = if (i < sources.size - tyres.size) 0 else tyreEchoDb)
 
   /** for good, fading in 20 ms */
   def stop(): Unit = sources.foreach(_.stop())

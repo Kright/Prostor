@@ -28,7 +28,7 @@ final class SpaceBlock(val listener: SpaceListener = new SpaceListener) {
   var radius = 0.0
   /** as of [[SoundSource.isCarried]] */
   var isCarried = false
-  /** how much of it its buses let through up to `outside` or `master`: what a place answers does not pass them */
+  /** how much of it its buses let through up to `outside` or `master`, for what a place answers does not pass them; those that it does pass, from [[SoundWorld.echoBus]] on, are left out */
   var busGain = 1.0
   /** the bus of the sound */
   var left, right: Array[Float] = samples

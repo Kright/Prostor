@@ -2,6 +2,7 @@ package me.kright.prostor.nature
 
 import me.kright.gametools.util.CloseableScope
 import me.kright.prostor.engine.ProstorApp
+import me.kright.prostor.model.LinearColor
 import me.kright.prostor.nature.ground.{GroundEye, WindowImages, WindowJob, WindowLevel, WindowReaches, WindowRoom}
 import me.kright.prostor.view.Viewpoint
 import me.kright.prostor.vulkan.VulkanBuffer
@@ -32,6 +33,9 @@ final class GroundWindows(app: ProstorApp, val land: Land) extends AutoCloseable
 
   /** see [[GroundView]] */
   private[nature] var grassEnd = 0.0
+  private[nature] var crowns = LinearColor.black
+  private[nature] var woodsEnd = 0.0
+  private[nature] var crownMap: Int = GroundWindows.noCrownMap
   /** of the ground that is drawn: what lies on it has its colours */
   private[nature] var look: GroundLook = GroundLook.usual
 
@@ -46,8 +50,7 @@ final class GroundWindows(app: ProstorApp, val land: Land) extends AutoCloseable
 
     for (level <- whole.indices) whole(level) = rooms(level).around(eye.x / WindowLevel.texelOf(level), eye.z / WindowLevel.texelOf(level)) * WindowLevel.texelOf(level)
     reaches.follow(whole, share = if (isAtOnce) 1 else 1 - Math.exp(-app.dt / fadeIn))
-    app.device.uploads.write(view.all)(_ => GroundView(images.heights.whole.textureArray, images.looks.whole.textureArray, images.marks.whole.textureArray, Math.max(land.water, GroundWindows.dry).toFloat,
-      eye.x.toFloat, eye.z.toFloat, eye.lift.toFloat, grassEnd.toFloat, ofShader))
+    app.device.uploads.write(view.all)(_ => viewFrom(eye.x, eye.z, eye.lift, grassEnd, crowns, woodsEnd, ofShader, crownMap))
   }
 
   /** whether the ground is as fine as it will be */
@@ -66,6 +69,20 @@ final class GroundWindows(app: ProstorApp, val land: Land) extends AutoCloseable
 
   /** metres, at a texel within the reach of its level. Asking the land for them took the loop up to 5 ms in a frame of a Steam Deck, while the JVM was warming up */
   private[nature] def heightOf(level: Int, column: Int, row: Int): Float = levels(level).whole(column, row)
+
+  /** metres from a place to the nearest one that a window does not have, along x or z, below zero outside of it */
+  private[nature] def around(level: Int, x: Double, z: Double): Double = {
+    val texel = WindowLevel.texelOf(level)
+    rooms(level).around(x / texel, z / texel) * texel
+  }
+
+  /** for a shader that reads this window alone, wherever the eye is: of places nearer to (x, z) than [[WindowReaches.nominal]] */
+  private[nature] def viewOf(level: Int, x: Double, z: Double): GroundView =
+    viewFrom(x, z, lift = 0, grassEnd = 0, crowns = LinearColor.black, woodsEnd = 0, FixedArray[Float, 9](Array.tabulate(WindowLevel.count)(i => if (i < level) 0f else Float.MaxValue)), GroundWindows.noCrownMap)
+
+  private def viewFrom(x: Double, z: Double, lift: Double, grassEnd: Double, crowns: LinearColor, woodsEnd: Double, reaches: FixedArray[Float, 9], crownMap: Int): GroundView =
+    GroundView(images.heights.whole.textureArray, images.looks.whole.textureArray, images.marks.whole.textureArray, Math.max(land.water, GroundWindows.dry).toFloat,
+      x.toFloat, z.toFloat, lift.toFloat, grassEnd.toFloat, crowns, woodsEnd.toFloat, reaches, crownMap)
 
   /** the layers the job is done with are all there */
   private def settle(): Unit = {
@@ -114,6 +131,8 @@ object GroundWindows {
   private inline val dry = -1e6
   /** seconds that a window goes ahead of the eye */
   private inline val lead = 0.3
+
+  private[nature] inline val noCrownMap = -1
 
   private def firstOf(middle: Double): Int = Math.round(middle / WindowLevel.step).toInt * WindowLevel.step - WindowLevel.side / 2
 }

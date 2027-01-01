@@ -26,7 +26,7 @@ private[acoustics] final class Echoes(context: PhononContext, simulator: PhononS
   private val responseBlocks = simulator.samples / SoundBlock.frames + 2
   /** of the ways: their place or -1, what they were multiplied with, and the block, the place and the power they were heard with */
   private val placeOf = Array.fill(SpaceBlock.ways)(-1)
-  private val sent, powers, xs, ys, zs = new Array[Double](SpaceBlock.ways)
+  private val sent, powers, xs, ys, zs, metres = new Array[Double](SpaceBlock.ways)
   private val heardIn = new Array[Long](SpaceBlock.ways)
   private val isLeaving = new Array[Boolean](SpaceBlock.ways)
   private val question = new Array[Double](4)
@@ -38,8 +38,9 @@ private[acoustics] final class Echoes(context: PhononContext, simulator: PhononS
     xs(way) = heard.x
     ys(way) = heard.y
     zs(way) = heard.z
+    metres(way) = heard.metres
     heardIn(way) = block
-    val peak = Samples.peak(heard.around) * heard.echoGain
+    val peak = Samples.peak(heard.around) * heard.busGain * heard.echoGain
     powers(way) = if (heard.isFirst) peak * peak else Math.max(powers(way) * Echoes.kept, peak * peak)
     if (heard.isFirst || (placeOf(way) >= 0 && !places(placeOf(way)).isUsed)) placeOf(way) = -1
     val isNew = placeOf(way) < 0
@@ -76,6 +77,7 @@ private[acoustics] final class Echoes(context: PhononContext, simulator: PhononS
     place.x = xs(way)
     place.y = ys(way)
     place.z = zs(way)
+    place.metres = metres(way)
   }
 
   private def square(place: EchoPlace, way: Int): Double = {
@@ -218,8 +220,8 @@ private[acoustics] final class Echoes(context: PhononContext, simulator: PhononS
       }
     }
     place.quiet += 1
-    if (place.quiet > responseBlocks || (isOver && place.gate == 0)) place.isUsed = false
-    else if (place.isCut && place.gate == 0) {
+    if (place.quiet > responseBlocks || (isOver && place.gate == 0 && !place.isMirrored)) place.isUsed = false
+    else if (place.isCut && place.gate == 0 && !place.isMirrored) {
       begin(index)
       // what goes on comes in within a block: a wave cut in the middle is a step, and all walls would hiss with it
       var way = 0

@@ -1,7 +1,8 @@
 package me.kright.prostor.nature
 
 import me.kright.prostor.glsl.GlslPiece
-import me.kright.prostor.nature.ground.{WindowLevel, WindowReaches}
+import me.kright.prostor.nature.ground.{PlotRim, RoadPaint, WindowLevel, WindowReaches}
+import me.kright.prostor.nature.plant.CrownMap
 import me.kright.prostor.scene.SceneGlsl
 import me.kright.prostor.vulkan.struct.GpuStruct
 
@@ -17,6 +18,9 @@ object NatureGlsl {
        |const float groundReach = ${WindowReaches.nominal(0)};
        |const float groundSlides = ${WindowReaches.slides};
        |const float groundSlid = ${WindowReaches.slid};
+       |const float plotGap = ${PlotRim.gap};
+       |const float crownTexel = ${CrownMap.texel};
+       |const float crownSide = ${CrownMap.side}.0;
        |""".stripMargin + GlslPiece.resource(getClass, "ground.glsl"), SceneGlsl.push, SceneGlsl.sampling)
 
   /** `skyUnderCrowns(view, p, height)`: 0 to 1 for the `occlusion` of what stands in a wood; `view` and `p` as for [[ground]], `height` over the sea */
@@ -33,4 +37,13 @@ object NatureGlsl {
 
   /** the look of asphalt, of the ground and of the decks of bridges */
   private[nature] val asphalt: GlslPiece = new GlslPiece("nature_asphalt", ArraySeq.empty, GlslPiece.resource(getClass, "asphalt.glsl"), kinds)
+
+  /** `groundSurface(at, row, paint)`: the look of the land at a place for a mesh of your own, as a [[Plot]] has at its border, `paint` being the `at[0]` of a [[Ground.paint]] in the parameters;
+   * `groundMixed(land, own, share)`, from it to a look of yours */
+  val paint: GlslPiece = new GlslPiece("nature_paint", ArraySeq(GpuStruct[GroundPaint]),
+    s"""const int roadRuts = ${RoadPaint.Ruts.code};
+       |const int roadAsphalt = ${RoadPaint.Asphalt.code};
+       |const int roadLined = ${RoadPaint.LinedAsphalt.code};
+       |const float roadRut = ${RoadLine.rut};
+       |""".stripMargin + GlslPiece.resource(getClass, "ground_paint.glsl"), SceneGlsl.surface, ground, kinds, pictures, asphalt)
 }

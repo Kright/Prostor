@@ -35,14 +35,17 @@ private[sound] object SoundReport {
     val lines = Vector.newBuilder[String]
     val heard = (0 until SoundTable.sources).flatMap(slot => Option(placed.heardAt(slot)).map(_.asInstanceOf[SoundSource])).sortBy(source => -placed.powerOf(source, air))
     val all = placed.voices.iterator.map(_.sources.size).sum
-    lines += s"heard ${heard.size} of $all with a place, ${flats.sounds.size} without"
+    lines += s"heard ${heard.size} of $all with a place, ${flats.sounds.size} without, ${flats.sounds.count(_.isHeld)} of them held"
     for (source <- heard) lines += s"  ${source.voice.getClass.getSimpleName}: ${levels(source, air)}"
 
     val mixer = world.mixer
-    if (mixer != null) lines += f"the mixer takes ${100 * mixer.load}%.0f %% of a core, ${mixer.gaps} gaps" + (if (mixer.refusal == null) "" else s", no card: ${mixer.refusal}")
+    if (mixer != null) lines += f"the mixer takes ${100 * mixer.load}%.0f %% of a core, ${1000 * mixer.queue}%.0f ms wait for the card, ${mixer.gaps} gaps" +
+      (if (mixer.late == 0) "" else f"; more than at rest, for the thread of sound has come up to ${1000 * mixer.late}%.0f ms late: the machine is busy") +
+      (if (mixer.stops == 0) "" else s"; ${mixer.stops} times the system itself took nothing for a while, and that breaks off too") +
+      (if (mixer.refusal == null) "" else s", no card: ${mixer.refusal}")
     if (mixer == null) lines += "nobody mixes: there is no SoundDevice"
     else {
-      for (bus <- world.buses) {
+      for (bus <- world.master.all.living if !bus.isClosed) {
         val track = mixer.buses(bus.index)
         lines += f"bus ${bus.name}: peak ${SoundLevel.db(track.peak)}%.0f dB, mean ${10 * Math.log10(track.power)}%.0f dB of the full output" + faultOf(track.fault)
       }
@@ -74,7 +77,7 @@ private[sound] object SoundReport {
   }
 
   private def silentBus(of: SoundBus | Null, world: SoundWorld): SoundBus | Null = {
-    var bus: SoundBus | Null = if (of == null) world.outside else of
+    var bus: SoundBus | Null = if (of == null) world.outside else of.open
     while (bus != null) {
       if (Samples.gain(bus.gain) * world.settings.volume(bus.name) == 0) return bus
       bus = bus.parent

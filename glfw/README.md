@@ -79,7 +79,7 @@ nonsense for some. `glfw.canSpan` is false on Wayland; of a window over several 
 
 ## Controllers
 `GlfwControllers.read()` gives wheels, pedals, sticks and gamepads as they are: `axes` from -1 to 1, a released pedal is at an end and not at 0; hats are the last buttons,
-four each. `guid` is what settings are kept by, it is the same for two equal devices. glfwGetGamepadState of `controller.slot` names the buttons of gamepads GLFW knows.
+four each. `guid` is what settings are kept by, it is the same for two equal devices. Buttons of gamepads by name: `app.input.pad` of `prostor-engine`, or glfwGetGamepadState of `controller.slot`.
 **No force feedback**: GLFW has none, a wheel that pushes back needs SDL3 beside this.
 
 ## What to know

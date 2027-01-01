@@ -56,9 +56,11 @@ private object ModelUses {
   private inline val stepsOfOctave = 8
   private inline val octaves = 64
 
-  /** Metres that one of uv takes, both directions alike, on all but the most stretched of the surface. 0 without uv. */
-  def metresOfUv(mesh: Mesh): Double = {
-    val lod = mesh.lods(0)
+  /** Metres that one of uv takes, both directions alike, on all but the most stretched of the surface. 0 without uv.
+   * Of the version where it is the most: that of a tree far away may be one small picture among others that only its near ones read. */
+  def metresOfUv(mesh: Mesh): Double = mesh.lods.map(metresOfUv(mesh, _)).max
+
+  private def metresOfUv(mesh: Mesh, lod: MeshLod): Double = {
     // areas by the logarithm of their stretch
     val areas = new Array[Double](octaves * stepsOfOctave)
     FastRange.cfor(lod.firstIndex, _ < lod.firstIndex + lod.indexCount, _ + 3) { i =>

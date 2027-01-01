@@ -1,7 +1,7 @@
 package me.kright.prostor.sound
 
 import me.kright.prostor.natives.LwjglNatives
-import me.kright.prostor.sound.device.SdlSpeaker
+import me.kright.prostor.sound.device.{SdlSpeaker, SoundReserve}
 import me.kright.prostor.sound.mixing.SoundPath
 import org.lwjgl.sdl.SDLAudio
 
@@ -33,6 +33,9 @@ final class SoundDevice(sound: SoundWorld, keepSeconds: Double = 0, driver: Stri
 
   /** how often the card had nothing to play in the middle of a sound */
   def gaps: Long = mixer.gaps
+
+  /** Seconds of sound that wait for the card: 0.016 with the usual one, and more, up to 0.07, while the machine is busy. */
+  def queue: Double = mixer.queue
 
   /** of the thread that mixes: a share of the time that a block sounds */
   def load: Double = mixer.load
@@ -70,6 +73,8 @@ final class SoundDevice(sound: SoundWorld, keepSeconds: Double = 0, driver: Stri
       val speaker = open(name)
       if (speaker != null) {
         val hasPlayed = try feed(speaker, name) finally speaker.close()
+        mixer.queue = 0
+        mixer.late = 0
         if (hasPlayed) pauseNs = SoundDevice.firstPauseNs
       }
       mixInSilence(name, pauseNs)
@@ -93,39 +98,51 @@ final class SoundDevice(sound: SoundWorld, keepSeconds: Double = 0, driver: Stri
    *
    * @return whether it has taken anything */
   private def feed(speaker: SdlSpeaker, name: String): Boolean = {
-    var wanted = speaker.period + 2 * SoundBlock.frames
-    val most = wanted + 2 * SoundBlock.frames
+    val reserve = new SoundReserve
+    def wanted = speaker.period + reserve.blocks * SoundBlock.frames
     while (speaker.queued < wanted) if (!give(speaker)) return false
     speaker.start()
 
     var hasPlayed = false
     var before = speaker.queued
-    var takenAt = System.nanoTime()
+    var lookedAt = System.nanoTime()
+    var takenAt = lookedAt
+    var pauseNs = 0L
     while (!isClosing && sound.settings.device == name) {
       val queued = speaker.queued
+      val now = System.nanoTime()
+      val lateByClock = (now - lookedAt - pauseNs) * 1e-9
       if (queued < before) {
-        takenAt = System.nanoTime()
+        if (hasPlayed && (now - takenAt) * 1e-9 - lateByClock > 2.0 * speaker.period / SoundBlock.rate) mixer.stops += 1
+        takenAt = now
         hasPlayed = true
-      } else if (System.nanoTime() - takenAt > SoundDevice.lostNs) {
+      } else if (now - takenAt > SoundDevice.lostNs) {
         mixer.refusal = "the sound card takes nothing"
         return hasPlayed
       }
+      if (queued < 0 && mixer.buses(0).peak > SoundDevice.heard) mixer.gaps += 1
+      val lateByCard = (before - queued - speaker.period).toDouble / SoundBlock.rate
+      reserve.next((now - lookedAt) * 1e-9, Math.max(lateByClock, lateByCard))
+      mixer.late = reserve.longest
+      mixer.queue = Math.max(0, queued).toDouble / SoundBlock.rate
+      lookedAt = now
       before = queued
-      if (queued == 0 && mixer.buses(0).peak > SoundDevice.heard) {
-        mixer.gaps += 1
-        wanted = Math.min(wanted + SoundBlock.frames, most)
-      }
       if (queued + SoundBlock.frames <= wanted) {
         if (!give(speaker)) return hasPlayed
-        before = queued + SoundBlock.frames
-      } else LockSupport.parkNanos(SoundDevice.blockNs / 2)
+        before = speaker.queued
+        pauseNs = 0
+      } else {
+        pauseNs = SoundDevice.blockNs / 2
+        LockSupport.parkNanos(pauseNs)
+      }
     }
     fade(speaker)
     hasPlayed
   }
 
+  /** Mixed for when it will be heard, less the usual queue: so one that grows, shrinks or is filled up late bends no tone. */
   private def give(speaker: SdlSpeaker): Boolean = {
-    mix()
+    mix(ahead = (speaker.queued - speaker.period - (SoundReserve.least - 1) * SoundBlock.frames).toDouble / SoundBlock.rate)
     val isTaken = speaker.put(block)
     if (!isTaken) mixer.refusal = "the sound card has gone"
     isTaken
@@ -145,15 +162,15 @@ final class SoundDevice(sound: SoundWorld, keepSeconds: Double = 0, driver: Stri
     val from = System.nanoTime()
     var blocks = 0L
     while (!isClosing && sound.settings.device == name && blocks * SoundDevice.blockNs < ns) {
-      mix()
+      mix(ahead = 0)
       blocks += 1
       LockSupport.parkNanos(from + blocks * SoundDevice.blockNs - System.nanoTime())
     }
   }
 
-  private def mix(): Unit = {
+  private def mix(ahead: Double): Unit = {
     val from = System.nanoTime()
-    mixer.mix(tables.now, block)
+    mixer.mix(tables.now + ahead, block)
     if (kept.length > 0) {
       System.arraycopy(block, 0, kept, (keptBlocks * block.length % kept.length).toInt, block.length)
       keptBlocks += 1
@@ -166,7 +183,7 @@ final class SoundDevice(sound: SoundWorld, keepSeconds: Double = 0, driver: Stri
 object SoundDevice {
   private inline val blockNs = 5_333_333L
   private inline val decodeNs = 50_000_000L
-  private inline val fadeNs = 100_000_000L
+  private inline val fadeNs = 150_000_000L
   /** a card that takes nothing for so long is opened again */
   private inline val lostNs = 1_000_000_000L
   private inline val firstPauseNs = 250_000_000L

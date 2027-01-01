@@ -15,15 +15,16 @@ import java.util.concurrent.locks.{LockSupport, ReentrantLock}
  * @param ears may be changed at any time and from any thread: it is crossfaded in 27 ms */
 final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears) extends SoundSpace, AutoCloseable {
   private val context = new PhononContext
-  private val head = new PhononHead(context, SpaceBlock.ways + PhononEcho.directions)
+  private val head = new PhononHead(context, AcousticWorld.ways(quality))
   private val walls = new Walls(context)
   private val simulator = new PhononSimulator(context, walls, quality)
   private val shadows = new Shadows(context, walls)
   private val echoes = new Echoes(context, simulator, quality)
-  private val rays = new SoundRays(context, walls, shadows, echoes, simulator)
+  private val mirrors = new MirrorImages(echoes.places, SpaceBlock.ways + PhononEcho.directions, quality.mirrors)
+  private val rays = new SoundRays(context, walls, shadows, echoes, mirrors, simulator)
 
   /** Of the head on each way, the rest is that of two speakers: 0 to 1, or [[AcousticWorld.asleep]]. It gets a block to fill itself with before it is heard, or it would begin with a step. */
-  private val shares = new Array[Double](SpaceBlock.ways + PhononEcho.directions)
+  private val shares = new Array[Double](AcousticWorld.ways(quality))
   private val here = new Array[Double](4)
   private var block = 1L
 
@@ -35,7 +36,7 @@ final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears
   @volatile private var usedNs = System.nanoTime() - AcousticWorld.quietNs
 
   /** of who does the work of the rays: the thread, or in a recording the mixer, so that each run is the same */
-  private val working = new ReentrantLock
+  private[acoustics] val working = new ReentrantLock
   @volatile private var isRecorded = false
   @volatile private var thread: Thread | Null = null
 
@@ -56,6 +57,12 @@ final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears
     begin()
     made
   }
+
+  /** Whether upright walls within some 12 m of the listener throw a sound back as mirrors, each post and each gap for itself; else they are part of the echoes, those beside a car not at all.
+   * At any time, from any thread: it is faded. */
+  def hasMirrors: Boolean = rays.areMirrored
+
+  def hasMirrors_=(told: Boolean): Unit = rays.areMirrored = told
 
   /** the edges of all that stands and of the boxes where they are now, to be drawn; a new array */
   def lines: FlatArray[Pga3dEdge] = {
@@ -92,7 +99,20 @@ final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears
     if (isRecorded) working.withLock { rays.step(apart = AcousticWorld.shadowBlocks) }
     block += 1
 
-    val isHeard = echoes.answer(listener, isOver = isClosing || walls.standing.length == 0)
+    val isOver = isClosing || walls.standing.length == 0
+    mirrors.send()
+    mirrors.listen(listener, isOver || !rays.areMirrored)
+    var isMirrored = false
+    var k = 0
+    while (k < mirrors.images.length) {
+      if (mirrors.images(k).isHeard) {
+        isMirrored = true
+        mix(mirrors.images(k).block)
+        mirrors.images(k).block.isFirst = false
+      }
+      k += 1
+    }
+    val isHeard = echoes.answer(listener, isOver)
     if (isHeard) {
       usedNs = System.nanoTime()
       var i = 0
@@ -101,7 +121,7 @@ final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears
         i += 1
       }
     }
-    isHeard
+    isHeard || isMirrored
   }
 
   /** the first block already has its walls */
@@ -179,6 +199,9 @@ final class AcousticWorld(val quality: AcousticQuality, @volatile var ears: Ears
 
 
 object AcousticWorld {
+  /** what goes through the head at once: sounds, directions of echoes, images */
+  private def ways(quality: AcousticQuality): Int = SpaceBlock.ways + PhononEcho.directions + MirrorImages.slots(quality.mirrors)
+
   /** Metres. The head was measured from one distance, and nearer than this it would be wrong: the sound goes over to both ears alike. */
   private inline val nearest = 0.25
   /** a quarter a block */

@@ -39,6 +39,9 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
   /** which of the limits `coarser` is for */
   var shortOf = ""
 
+  /** what is wanted that is not of the squares of a [[CellWorld]] alone, and what is not of the world */
+  var rest: SceneNeed = SceneNeed.zero
+
   private val sum = new WorldSum
   private var others = SceneSize.zero
   private var otherObjects, otherMaterials = 0L
@@ -97,12 +100,25 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
   private def choose(): Unit = {
     coarser = 1
     var lack = lackAt(coarser)
+    rest = needOfRest()
     shortOf = lack
     for (thing <- things if thing.wantedStep == GrainStep.none) thing.forgetSizes()
     while (lack != "" && coarser < WorldPlanner.mostCoarser) {
       coarser *= Math.sqrt(2)
       lack = lackAt(coarser)
     }
+  }
+
+  /** after [[lackAt]] */
+  private def needOfRest(): SceneNeed = {
+    val ofRest = new WorldSum
+    for (part <- parts if part.isWanted && part.owner == null) ofRest.objects += part.objectCount
+    for (thing <- things if !thing.isOfCells) {
+      val size = thing.sizeAt(thing.wantedStep)
+      if (size != null) ofRest.add(size)
+    }
+    val size = ofRest.size + others
+    SceneNeed(size.geometry, size.imageBytes, ofRest.objects + otherObjects, ofRest.materials + otherMaterials)
   }
 
   /** @return which of the limits is too small for it */
@@ -113,7 +129,7 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
     }
     sum.clear()
     for (part <- parts) {
-      val grain = if (part.isKept) 0 else rule.grain(part.part, part.distance * factor, pixelAngle)
+      val grain = grainOf(part, part.distance * factor)
       part.isWanted = !grain.isInfinite
       if (part.isWanted) {
         for (i <- part.things.indices) {
@@ -135,6 +151,13 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
     else if (sum.objects + otherObjects > limits.objects) "objects"
     else if (sum.materials + otherMaterials > limits.materials) "materials"
     else ""
+  }
+
+  private def grainOf(part: StreamedPart, distance: Double): Double = if (part.isKept) 0 else {
+    val own = part.rule
+    val grain = (if (own == null) rule else own).grain(part.part, distance, pixelAngle)
+    // its owner closes it when it is not wanted
+    if (part.owner != null && grain.isInfinite) distance * pixelAngle else grain
   }
 
   /** @return whether something has to wait for room */
@@ -181,7 +204,7 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
     if (held == null) SceneSize.zero
     else if (thing.isStale && thing.isShown) {
       val size = held.sizeAt(GrainStep.grainOf(step))
-      if (size == null) SceneSize.zero else SceneSize(size.geometry, size.images.map(_.bytes).sum)
+      if (size == null) SceneSize.zero else size.inScene
     }
     else held.costOf(GrainStep.grainOf(step)).comes
   }
@@ -199,7 +222,7 @@ private[loading] final class WorldPlanner(scene: Scene, limits: SceneLimits) {
       for (thing <- part.things.distinct) {
         thing.goingCount += 1
         val size = thing.sizeAt(thing.shownStep)
-        if (size != null && thing.goingCount == thing.standingCount && thing.wantedStep == GrainStep.none) free += SceneSize(size.geometry, size.images.map(_.bytes).sum)
+        if (size != null && thing.goingCount == thing.standingCount && thing.wantedStep == GrainStep.none) free += size.inScene
       }
     }
     val tooFine = things.filter(thing => !thing.isBusy && thing.isShown && thing.failure == null && thing.wantedStep != GrainStep.none && thing.refusalsAt(thing.wantedStep) == 0 &&

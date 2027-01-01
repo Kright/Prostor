@@ -4,82 +4,115 @@ import me.kright.prostor.sound.{SoundBlock, SoundBus, SoundEffect}
 
 import scala.collection.immutable.ArraySeq
 
-/** The effects of a bus one after another. One that has come rises beside what it gets, one that has gone falls, and an old one goes on as it was. */
+/** The effects of a bus one after another. An instance that is told again goes on as it was, and between two of those one that comes rises beside what it gets, one that goes falls,
+ * and where some go and others come both rows get the same and their outputs are crossfaded. */
 private[mixing] final class EffectChain {
+  /** what the links are, or will be once their fades are over */
   private var told = ArraySeq.empty[SoundEffect]
-  private var effects = new Array[SoundEffect | Null](EffectChain.most)
-  private var shares = new Array[Double](EffectChain.most)
-  private var isRising = new Array[Boolean](EffectChain.most)
-  private var silentUntil = new Array[Long](EffectChain.most)
+  private var links = Array.fill(EffectChain.most)(new EffectLink)
+  private var spare = Array.fill(EffectChain.most)(new EffectLink)
   private var count = 0
-  private var spareEffects = new Array[SoundEffect | Null](EffectChain.most)
-  private var spareShares = new Array[Double](EffectChain.most)
-  private var spareRising = new Array[Boolean](EffectChain.most)
-  private var spareUntil = new Array[Long](EffectChain.most)
+  /** of `spare` */
   private var size = 0
-  private val dryLeft = new Array[Float](SoundBlock.frames)
-  private val dryRight = new Array[Float](SoundBlock.frames)
+  /** of all that come in place of others, 0 to 1; below 1 another list waits */
+  private var replaced = 1.0
+  private val dryLeft, dryRight, comingLeft, comingRight = new Array[Float](SoundBlock.frames)
   /** what one of them has thrown last */
   @volatile var fault: String | Null = null
 
   def isEmpty: Boolean = count == 0
 
-  def follow(all: ArraySeq[SoundEffect]): Unit = if (all ne told) {
-    told = all
+  /** once a block */
+  def follow(all: ArraySeq[SoundEffect]): Unit = if ((all ne told) && replaced == 1) {
     size = 0
-    var old = 0
-    var i = 0
-    while (i < all.size) {
-      val at = find(all(i))
-      while (old < at) {
-        fall(old)
-        old += 1
-      }
-      if (at >= 0) put(all(i), shares(at), rises = true, silentUntil(at)) else put(all(i), 0, rises = true, until = 0)
-      old = Math.max(old, at + 1)
+    var isMoved = false
+    var link, first, i = 0
+    while (i <= all.size) {
+      val at = if (i < all.size) find(all(i)) else count
+      if (at >= link) {
+        change(link, at, all, first, i)
+        if (at < count) put(all(i), EffectSide.Alone, links(at).share, isRising = true, links(at).silentUntil)
+        link = at + 1
+        first = i + 1
+      } else if (at >= 0) isMoved = true
       i += 1
     }
-    while (old < count) {
-      fall(old)
-      old += 1
-    }
+    // one that stands farther back now has fallen where it was, and comes when it is gone from there
+    if (!isMoved) told = all
     exchange()
   }
 
   /** @param number of the block */
   def process(left: Array[Float], right: Array[Float], number: Long): Unit = {
-    var hasGone = false
+    val from = replaced
+    replaced = Math.min(1.0, from + 1.0 / SoundPath.fadeBlocks)
+    var isOver = from < 1 && replaced == 1
     var i = 0
     while (i < count) {
-      val from = shares(i)
-      val to = if (isRising(i)) Math.min(1.0, from + 1.0 / SoundPath.fadeBlocks) else Math.max(0.0, from - 1.0 / SoundPath.fadeBlocks)
-      shares(i) = to
-      if (number >= silentUntil(i)) {
-        if (from < 1 || to < 1) {
-          System.arraycopy(left, 0, dryLeft, 0, left.length)
-          System.arraycopy(right, 0, dryRight, 0, right.length)
-          run(i, left, right, number)
-          blend(dryLeft, left, from, to)
-          blend(dryRight, right, from, to)
-        } else run(i, left, right, number)
-      }
-      if (to == 0) hasGone = true
-      i += 1
+      val link = links(i)
+      if (link.side == EffectSide.Alone) {
+        val before = link.share
+        link.share = if (link.isRising) Math.min(1.0, before + 1.0 / SoundPath.fadeBlocks) else Math.max(0.0, before - 1.0 / SoundPath.fadeBlocks)
+        run(link, left, right, before, number)
+        if (link.share == 0) isOver = true
+        i += 1
+      } else i = replace(i, left, right, from, number)
     }
-    if (hasGone) dropSilent()
+    if (isOver) dropGone()
   }
 
-  private def run(i: Int, left: Array[Float], right: Array[Float], number: Long): Unit = {
+  /** while nothing sounds: nobody hears what is replaced */
+  def settle(): Unit = if (replaced < 1) {
+    replaced = 1
+    dropGone()
+  }
+
+  def clear(): Unit = {
+    told = ArraySeq.empty
+    replaced = 1
+    size = 0
+    exchange()
+  }
+
+  /** @param first of those that leave; after them stand those that come
+   * @return the link after both */
+  private def replace(first: Int, left: Array[Float], right: Array[Float], from: Double, number: Long): Int = {
+    System.arraycopy(left, 0, comingLeft, 0, left.length)
+    System.arraycopy(right, 0, comingRight, 0, right.length)
+    var i = first
+    while (i < count && links(i).side != EffectSide.Alone) {
+      val link = links(i)
+      if (link.side == EffectSide.Leaving) run(link, left, right, link.share, number) else run(link, comingLeft, comingRight, link.share, number)
+      i += 1
+    }
+    blend(comingLeft, left, 1 - from, 1 - replaced)
+    blend(comingRight, right, 1 - from, 1 - replaced)
+    i
+  }
+
+  /** @param from its share as the last block ended */
+  private def run(link: EffectLink, left: Array[Float], right: Array[Float], from: Double, number: Long): Unit = if (number >= link.silentUntil) {
+    val isWhole = from == 1 && link.share == 1
+    if (!isWhole) {
+      System.arraycopy(left, 0, dryLeft, 0, left.length)
+      System.arraycopy(right, 0, dryRight, 0, right.length)
+    }
     try {
-      effects(i).nn.process(left, right)
+      link.effect.nn.process(left, right)
       if (!Samples.areFinite(left) || !Samples.areFinite(right)) throw new ArithmeticException("it has made what is no number")
     } catch { case e: Throwable =>
-      fault = s"${effects(i).getClass.getSimpleName}: $e"
-      silentUntil(i) = number + SoundMixer.retryBlocks
+      fail(link.effect.nn, e)
+      link.silentUntil = number + SoundMixer.retryBlocks
       java.util.Arrays.fill(left, 0f)
       java.util.Arrays.fill(right, 0f)
     }
+    if (!isWhole) {
+      blend(dryLeft, left, from, link.share)
+      blend(dryRight, right, from, link.share)
+    }
   }
+
+  private def fail(effect: SoundEffect, e: Throwable): Unit = fault = s"${effect.getClass.getSimpleName}: $e"
 
   private def blend(dry: Array[Float], wet: Array[Float], from: Double, to: Double): Unit = {
     val step = ((to - from) / wet.length).toFloat
@@ -93,51 +126,83 @@ private[mixing] final class EffectChain {
 
   private def find(effect: SoundEffect): Int = {
     var i = count - 1
-    while (i >= 0 && (effects(i).asInstanceOf[AnyRef] ne effect)) i -= 1
+    while (i >= 0 && (links(i).effect.asInstanceOf[AnyRef] ne effect)) i -= 1
     i
   }
 
-  /** an old one, if it is not among the new ones at another place */
-  private def fall(i: Int): Unit = {
-    var isKept = false
-    var k = 0
-    while (k < told.size) {
-      if (told(k) eq effects(i).asInstanceOf[AnyRef]) isKept = true
-      k += 1
+  /** the links from `from` until `end` go, and of `all` those from `first` until `last` come that are nowhere yet */
+  private def change(from: Int, end: Int, all: ArraySeq[SoundEffect], first: Int, last: Int): Unit = {
+    var coming = 0
+    var i = first
+    while (i < last) {
+      if (find(all(i)) < 0) coming += 1
+      i += 1
     }
-    if (!isKept) put(effects(i).nn, shares(i), rises = false, silentUntil(i))
+    val isReplaced = from < end && coming > 0
+    i = from
+    while (i < end) {
+      val link = links(i)
+      put(link.effect.nn, if (isReplaced) EffectSide.Leaving else EffectSide.Alone, link.share, isRising = false, link.silentUntil)
+      i += 1
+    }
+    i = first
+    while (i < last) {
+      if (find(all(i)) < 0) {
+        if (isReplaced) takeOver(all, first, i, from, end)
+        put(all(i), if (isReplaced) EffectSide.Coming else EffectSide.Alone, share = if (isReplaced) 1 else 0, isRising = true, silentUntil = 0)
+      }
+      i += 1
+    }
+    if (isReplaced) replaced = 0
   }
 
-  private def put(effect: SoundEffect, share: Double, rises: Boolean, until: Long): Unit = if (size < EffectChain.most) {
-    spareEffects(size) = effect
-    spareShares(size) = share
-    spareRising(size) = rises
-    spareUntil(size) = until
+  /** the second compressor that comes goes on from the second that leaves */
+  private def takeOver(all: ArraySeq[SoundEffect], first: Int, i: Int, from: Int, end: Int): Unit = {
+    val kind = all(i).getClass
+    var before = 0
+    var k = first
+    while (k < i) {
+      if ((all(k).getClass eq kind) && find(all(k)) < 0) before += 1
+      k += 1
+    }
+    k = from
+    while (k < end) {
+      val leaving = links(k).effect.nn
+      if (leaving.getClass eq kind) {
+        if (before == 0) try all(i).takeOver(leaving) catch { case e: Throwable => fail(all(i), e) }
+        before -= 1
+      }
+      k += 1
+    }
+  }
+
+  private def put(effect: SoundEffect, side: EffectSide, share: Double, isRising: Boolean, silentUntil: Long): Unit = if (size < EffectChain.most) {
+    spare(size).set(effect, side, share, isRising, silentUntil)
     size += 1
   }
 
-  private def dropSilent(): Unit = {
+  private def dropGone(): Unit = {
     size = 0
     var i = 0
     while (i < count) {
-      if (shares(i) > 0) put(effects(i).nn, shares(i), isRising(i), silentUntil(i))
+      val link = links(i)
+      val isGone = if (link.side == EffectSide.Leaving) replaced == 1 else link.share == 0 && !link.isRising
+      if (!isGone) put(link.effect.nn, if (replaced == 1) EffectSide.Alone else link.side, link.share, link.isRising, link.silentUntil)
       i += 1
     }
     exchange()
   }
 
   private def exchange(): Unit = {
-    val (oldEffects, oldShares, oldRising, oldUntil) = (effects, shares, isRising, silentUntil)
-    effects = spareEffects
-    shares = spareShares
-    isRising = spareRising
-    silentUntil = spareUntil
-    spareEffects = oldEffects
-    spareShares = oldShares
-    spareRising = oldRising
-    spareUntil = oldUntil
+    val old = links
+    links = spare
+    spare = old
     count = size
-    java.util.Arrays.fill(spareEffects.asInstanceOf[Array[AnyRef | Null]], null)
+    var i = 0
+    while (i < spare.length) {
+      spare(i).effect = null
+      i += 1
+    }
   }
 }
 

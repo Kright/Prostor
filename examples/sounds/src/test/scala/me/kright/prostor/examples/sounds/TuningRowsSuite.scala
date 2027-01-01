@@ -1,6 +1,8 @@
 package me.kright.prostor.examples.sounds
 
 import imgui.ImGui
+import me.kright.prostor.engine.Gamepad
+import me.kright.prostor.engine.panel.MenuPad
 import me.kright.prostor.voices.{EngineSound, TyreSound}
 import org.lwjgl.glfw.GLFW.*
 import org.scalatest.funsuite.AnyFunSuite

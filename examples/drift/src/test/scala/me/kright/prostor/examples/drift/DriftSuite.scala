@@ -3,7 +3,7 @@ package me.kright.prostor.examples.drift
 import me.kright.gametools.pga3d.Pga3dMotor
 import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.engine.*
-import me.kright.prostor.examples.sounds.{DemoSound, Gamepad, KeyList}
+import me.kright.prostor.examples.sounds.{DemoSound, KeyList}
 import me.kright.prostor.examples.town.Town
 import me.kright.prostor.sky.EarthSky
 import me.kright.prostor.view.{ClearNoon, Radiance}
@@ -72,25 +72,24 @@ class DriftSuite extends ExampleTests {
 
   cardTest("drift: by a gamepad alone a player drives, opens the menu, in which the pad drives nothing, and leaves the program") { card =>
     val smoke = new Smoke(new EarthSky(TestPlace.moscow.at(TestPlace.summerDay)))
-    val pad = new Gamepad
     var app: ProstorApp | Null = null
     val opened = 60
     // metres the car has gone, by frames
     val gone = ArraySeq.newBuilder[Double]
     // the cross goes down over the two rows of the sound to "drive on", and right of it is the way out
     val presses = ArraySeq(GLFW_GAMEPAD_BUTTON_START) ++ ArraySeq.fill(3)(GLFW_GAMEPAD_BUTTON_DPAD_DOWN) ++ ArraySeq(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, GLFW_GAMEPAD_BUTTON_A)
-    val script = (frame: Long, _: FrameInput) => {
+    val script = (frame: Long, input: FrameInput) => {
       gone += (if (frame == 1) 0 else app.nn.scene.ballOf(app.nn.scene.node("roadster.glb")).nn.center.z)
       val press = (frame.toInt - opened) / 8
       val buttons = if (frame >= opened && press < presses.size && (frame - opened) % 8 < 4) 1 << presses(press) else 0
-      pad.hold(buttons, Map(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER -> 1.0))
+      input.pad.hold(buttons, Map(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER -> 1.0))
     }
     Using.Manager { use =>
       val made = use(new ProstorApp("test", 1280, 720, new HeadlessRun(400, script = script), inspector = true, environment = smoke, types = Town.types,
         validation = VulkanValidation.Core, card = sameAs(card), cache = null))
       app = made
       val sound = new DemoSound(new SoundWorld, use(new AcousticWorld(AcousticQuality.Light, Ears.Speakers)))
-      playDrift(made, smoke, Roadster.file().nn, sound = sound, pad = pad)
+      playDrift(made, smoke, Roadster.file().nn, sound = sound)
       val ways = gone.result()
       val steps = ways.drop(2).zip(ways.drop(1)).map(_ - _)
       assert(ways.size < 200, "it has been left")
@@ -106,9 +105,8 @@ class DriftSuite extends ExampleTests {
         keys.foreach(input.keys.set(_, isDown = true))
       })
       Using.resource(exampleApp(card, run, smoke, Town.types)) { app =>
-        val pad = new Gamepad
-        pad.hold(buttons.map(1 << _).sum, Map.empty)
-        playDrift(app, smoke, Roadster.file().nn, start = DriftView.seat, pad = pad)
+        app.input.pad.hold(buttons.map(1 << _).sum, Map.empty)
+        playDrift(app, smoke, Roadster.file().nn, start = DriftView.seat)
         app.pixel(15, 150).radiance
       }
     }

@@ -28,7 +28,9 @@ final class SceneModel private[scene](val model: Model, private[scene] val table
   private[scene] val images = new ShownImages
   /** the last of its uploads: a loader that awaits it before the next model bounds the memory that waits for the GPU */
   val uploaded: VulkanTicket = scope.closeOnFailure(load())
-  private[scene] var isClosed = false
+  private var hasClosed = false
+  def isClosed: Boolean = hasClosed
+
   /** null if none of its meshes has any */
   private[scene] val bones: ModelBones | Null = {
     val bent = meshes.valuesIterator.filter(_.mesh.bones != null).to(ArraySeq)
@@ -75,7 +77,7 @@ final class SceneModel private[scene](val model: Model, private[scene] val table
 
   /** Nothing stands of it. On any thread if it was never added. */
   private[scene] def giveBack(): Unit = {
-    isClosed = true
+    hasClosed = true
     scope.close()
   }
 

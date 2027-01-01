@@ -1,9 +1,9 @@
 package me.kright.prostor.imgui
 
 import imgui.ImGui
-import me.kright.prostor.natives.{NativesException, NativesFolder}
+import me.kright.prostor.natives.{NativesException, NativesFolder, UnpackedLibrary}
 
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.Path
 import java.util.Properties
 import scala.util.Using
 
@@ -37,15 +37,10 @@ private[imgui] object ImGuiLibrary {
   /** once for all processes of the user; nothing if the program keeps the natives elsewhere */
   private def unpack(): Unit = {
     val name = if (isWindows) "imgui-java64.dll" else "libimgui-java64.so"
-    val packed = classOf[ImGui].getResourceAsStream(s"/io/imgui/java/native-bin/$name")
-    if (packed != null) Using.resource(packed) { bytes =>
+    val packed = classOf[ImGui].getResource(s"/io/imgui/java/native-bin/$name")
+    if (packed != null) {
       val directory = NativesFolder.of(s"imgui-$versionOfBinding", pathProperty)
-      val library = directory.resolve(name)
-      if (!Files.exists(library)) {
-        val part = Files.createTempFile(directory, name, ".part")
-        Files.copy(bytes, part, StandardCopyOption.REPLACE_EXISTING)
-        Files.move(part, library, StandardCopyOption.ATOMIC_MOVE)
-      }
+      UnpackedLibrary.of(packed, directory)
       System.setProperty(pathProperty, directory.toString)
     }
   }

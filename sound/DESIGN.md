@@ -1,12 +1,12 @@
 # prostor-sound: how it is made
 
-For who changes the module; how to use it is in `README.md`. A head and walls stand on it, `acoustics/DESIGN.md`; what may later: `docs/sound.md`.
+For who changes the module; how to use it is in `README.md`. A head and walls stand on it, `acoustics/DESIGN.md`.
 Measured on a Ryzen 9 5950X beside other load, medians, 2026-12-28; `SoundSpeedSuite` tells them anew.
 
 ## 1. Whose is what
 Packages: the module's own has all that a game names; `mixing` is the mixer, `files` reads and writes, `device` is SDL. Pga3d and `prostor-natives` are all it stands on.
 
-- **The loop** has `SoundWorld`, `PlacedSounds`, `FlatSounds`, `VoiceChooser`. `next` ranks, gives slots and copies numbers into a `SoundTable`: 64 slots for sources, 48 that are heard and 16 that fade, and 32 for flat sounds.
+- **The loop** has `SoundWorld`, `PlacedSounds`, `FlatSounds`, `SoundBuses`, `VoiceChooser`. `next` ranks, gives slots and copies numbers into a `SoundTable`: 64 slots for sources, 48 that are heard and 16 that fade, and 32 for flat sounds.
 - **The mixer**, `SoundMixer` with its tracks, makes blocks of 256 samples of what the newest table says. It knows no thread and no clock: `SoundDevice` and `SoundRecording` call it, so what a test hears is what a card gets.
 - **Between them lies `SoundTables`**: three tables, one written, one read, one ready, exchanged by one atomic number, so nobody waits. A table may be passed over, so what must not be missed, a cut, a jump, a new run of a slot, is a count and not a flag.
   A slot is used anew only after the mixer has told, by a number of its own, that its sound has faded.
@@ -48,20 +48,51 @@ from the delay of the block before. Tone, lateness and the bearing of a fast pla
 - The choice of who is heard takes the louder of lows and highs, for nobody knows what a voice has more of.
 
 - **A space may ring**: after the end of a sound, and as a pause begins, its paths go on for two blocks of silence, `SpaceBlock.ringBlocks`. To two speakers they add nothing.
-- **A space may answer**, `SoundSpace.answer`, once a block after all sounds and as long as nothing is paused, onto the bus `outside`. For it a `SpaceBlock` has the place in the world, `around` and the gain of the buses up to `outside`, for what comes back passes none of them; `SpaceListener` has the head, whether the view was cut, how far a pause has faded all, and whether it is a recording, which has to be the same from run to run.
+- **A space may answer**, `SoundSpace.answer`, once a block after all sounds and as long as nothing is paused, onto `SoundWorld.echoBus`. For it a `SpaceBlock` has the place in the world, `around` and the gain of the buses up to `outside`, for what comes back passes none of them, but for those that the bus of the echoes lies under itself: they would count twice; `SpaceListener` has the head, whether the view was cut, how far a pause has faded all, and whether it is a recording, which has to be the same from run to run.
+- **The bus of the answers is of the `SoundWorld` and not of a space**: buses are, any space has it for nothing, and it outlives the space. The trait knows nothing of it: the arrays of `SpaceListener` are those of another bus, so without one named the bits are the same. While it changes, and only then, the answer is made beside the buses and shared out, `EchoTrack`. It costs 0.8 µs a block, as any bus.
+  **One, and not a second for near walls**, which would cost 0.8 µs more. A wall is an image up to 25 m and an echo from 40 on, so with two volumes it would get louder or softer on its way from one to the other, and how many are images hangs on `quality`; every space would have to know what near is; and sounds are sent to both at once, with one gain, which could not be right for buses under two parents.
+
+- **A change of effects is found by identity, and what lies between by place**, `EffectChain`: what is in the old list and in the new one, in the same order, stands; the row that goes between two of those and the row that comes in the same gap get one input each and are crossfaded, however many there are. One after another, as it was, both were half there: two that double what they get made 2.25 of it in the middle, now 2.
+  Pairs by place in the list, each crossfaded for itself, would put an equalizer against a compressor once one more stands before it.
+- **A new compressor is too loud by itself**: it begins at −120 dB, and with an attack of 10 ms it presses nothing until the crossfade is over. In place of its like, 12 dB of make-up, it lifted a tone by 5.6 dB, and side by side still by 5.5. Hence `SoundEffect.takeOver`, by which the second of a class gets the second that leaves: now 0.01. One that comes where there was none is still that loud for its first 60 ms.
+- **While a row replaces another the next list waits**, 21 ms at most, and those between are passed over. So there are never more than two rows, and a knob that is dragged costs one chain more.
+- **A new order cannot be crossfaded**: an instance has one memory and would have to hear two inputs. Changed at once it was a step, 293 times the bend of the tone for a compressor and an equalizer. So what has moved falls and comes again, 1.02; in between the chain is without it.
+- **A bus goes elsewhere by being heard in both for 21 ms**, `BusTracks`. The order in which buses are made is found anew then, over the old ways and the new: a bus comes after all that go into it. Two that turn about in one frame would be a ring for that time, so the lower one waits; one of those that wait can always begin, the one whose new way up is told and done already. What walls get of its sounds takes the gains of the new way within a block.
+- **A bus is closed by becoming nothing**: no effects, gain 1. Then to go through it or past it is the same but for the last bit, and all that went into it, sources, buses, echoes, a crossfade that is under way, goes past it in one table, by `heard`, with no fade of its own. The mixer tells when it is so, `busesDone`; only then the loop gives its index away, with a new run, as slots of sounds are. A gain from 0 takes 20 blocks.
+  Rejected: to refuse `close` while something plays into it, for a looped engine would have to be stopped for a knob of a desk; to stop what plays, for the same.
+- **Effects of a bus in what walls answer: no.** Walls get voices one by one, an effect remembers what it has heard, so each way of a sound would have a chain of its own: 3 µs a block for an equalizer of one band, 8 for five, beside the 3 that a source costs at all. With 48 sources 140 to 380 µs, where the whole mixer takes 143; and up to 128 instances of each effect, which the caller would have to make at each turn of a knob. A compressor would be wrong even then, for it goes by the level of the sum.
+  One chain for each place that echoes, three, is 18 to 45 µs, but the space would have to know buses, a chain would go from one car to another with its place, and the sum there is as loud as a metre away, so a compressor would press by that. What is linear may stand in the voice, `README.md`, 5: there both get it.
 
 ## 5. Who is heard
 The power at the ears by distance, the end of `reach`, air and `gain` for each voice, the sum over its sources; the strongest `heard` by a heap in one pass. One that is heard counts as 3 dB louder, or two of one level change places each frame. What is 100 dB under the full output is not mixed.
 A space writes into the source what share of its power gets past walls, `passing`, and behind what it is; the choice counts it. Nobody looks at one that is not heard, so its share goes back to 1 in 5 s and it is offered again: else a car once hidden would be so for good.
 A clip that is not mixed goes on by counting, and comes in where it would be. A voice gets slots for all its sources or waits, for one that joins later is not where the others are. 10 000 that move: 0.25 to 0.29 ms, the setting of their places in it. Nothing is sorted and nothing allocated.
 
+**A flat sound is counted in samples**, `FlatSound.age`, by the mixer while it has a slot and by the loop while it has none: so it goes on with another mixer from where it was, and `heardSeconds` is that number. Held, `FlatTrack` fades it by the `share` that `stop` uses and then takes nothing more; it keeps its slot. A stream of another rate comes round between two samples, so the length of its round is no whole number: `RateChanger.round`, by the first time round.
+
 ## 6. The card
 - **SDL 3, push and no callback**: with one SDL would call into Java from the thread of its driver, and a collection stops it there. A stream of SDL takes our blocks and gives the card its rate and channels.
-- **The queue holds a period of the card and two blocks**, about 16 ms; after a gap a block more, twice at most. We ask for a period of 256 samples and take what is given.
+- **The queue holds a period of the card and a reserve**, `SoundReserve`: two blocks, 16 ms in all; five, once the thread has been 1 ms late six times within about a second; `1 + 1.5 × delay` in blocks after a longer one, twelve at most, 69 ms; back by a block a second after 20 s in which less would have done.
+  A delay is what passes between two looks at the queue beyond the pause asked for, or what the card has taken beyond its period: so a collection, a slow block of ours and a card that takes more at once than it has said count as well. We ask for a period of 256 samples and take what is given.
+  **Short delays come before long ones.** With a quiet processor the thread is hardly ever 1 ms late, once in 20 s, with a quarter of the cores at work twice a second by the median, and seven times where 2 to 12 threads share each core: that is seen soon, the leap to 20 or 70 ms by nothing.
+- **It grows and shrinks by whole blocks that are mixed sooner or later**, so the samples go on as they were. Their time is when they will be heard, `now` and what waits before them: by `now` alone a reserve that grew by three blocks bent a tone of 1095 Hz at 30 m/s by 6 Hz for half a second, and now by none.
+- **A queue that runs dry falls to silence**, `QueueEnd`: behind the last block waits a block that is it turned about its last sample, falling; the next block is written over it, or, if the card has begun with it, comes after it and rises. So it costs no lateness. Fading the last block itself would: a block sooner each time. SDL reads our memory only as the card takes it, `SDL_PutAudioStreamDataNoCopy`, and the lock of its stream keeps the two apart. Over 6 kHz a tone of 200 Hz that breaks off has 60 dB less than with a step, a noise as much.
 - The device is opened with a full queue, or the first blocks have a gap.
 - **Lost**: SDL moves to another default card itself. What takes nothing for a second is closed and opened again; a pause between tries doubles from 0.25 to 16 s, while the mixer goes on by the clock, so clips end.
 - The subsystem alone is begun and ended; no signal handlers, for Ctrl+C is Java's. SDL counts who has it by a plain number, so `SdlSpeaker` has a lock around it: without one `SoundDevice.names` beside a device that opened ended the JVM. The hint for a driver is taken back at once, or a later device would be silent too.
 - A card of the settings that is not there: the usual one, for silence helps nobody. It is not looked for again until a card is opened anew.
+- **No higher priority**, tried on Linux 7 with 384 busy threads on 32, 20 s each. The most that a thread was late: 5 to 75 ms as it is; 6 to 79 with a nice value of −11, which `rtkit` gives; 6 to 60 with a slice of 0.1 ms by `sched_setattr`; 0 in real time by `rtkit`. The last would end all of it, and is not taken: who runs 200 ms without a rest in real time is killed by the kernel, the whole program with it, and a `render` that is not ours may.
+  `SDL_SetCurrentThreadPriority` asks a portal of the desktop first, as PipeWire does, and fails with it. A portal of version 1.20 wants a handle of the process that `dbus-daemon` gives from 1.15.8 on: where it stands beside an older one, as on Linux Mint 22.2, it refuses every program outside a sandbox, "pidns required", though `rtkit` itself may answer.
+  Mixing in the callback of SDL gains nothing: its thread has no more rights than ours, and a collection stops it with the card waiting.
+- **Behind our queue stand threads that are not ours**: on PipeWire the loop of SDL, never in real time, and the data loop of the library, in real time only if the same portal or `rtkit` allows it. That serves 15 processes of a user at most, and a browser takes one for each tab with sound: with those full it refuses everybody. What real time for that loop is worth here is therefore not measured. To pass the portal by, PipeWire has `rtportal.enabled = false` for its `module-rt`, read from a file of settings alone, in the directory of `PIPEWIRE_CONFIG_DIR` if there is one; SDL has no hint for it. When they are late the system plays a hole, with a step, though our queue is full, and no queue of ours mends that. 384 busy threads of the same nice value, 13 s, two streams, 0 or 1 gap of ours:
+  | | lost, ms | in pieces |
+  |---|---|---|
+  | period 256 | 240 and 460, two runs | 16 and 35 |
+  | period 1024, 16 ms later for everybody | 48 | 3 |
+  | the driver `pulseaudio` of SDL, 256 and 1024 | 1290, 295 | 44, 13 |
+
+  64 threads: 53 ms in 5. With a quarter of the cores at work, or 64 threads of nice 10 beside a program of nice 0: at most one. `SoundMixer.stops` counts them roughly, by looks at which two periods had gone by and nothing was taken; `sound.report` says it. The period is still 256: a longer one is a delay for all, and opening the card anew is a gap.
+  **On Windows nothing is tried**: there `Thread.MAX_PRIORITY` does work and SDL's time critical goes higher, both without rights, and what they are worth is to be measured by how late the thread wakes under load. The period there is the one nearest to ours that the driver allows, by `IAudioClient3`, else 10 ms.
 - The thread: 1.6 % of a core for 32 sources that move, 0.8 and 2.6 for 16 and 48; no byte allocated in 1000 blocks and the frames beside them, `SoundAllocationSuite`.
 
 ## 7. What fails stands alone
@@ -90,6 +121,29 @@ A stream has 1.4 s in its ring, and its thread looks each 50 ms: a disk that sle
 | miniaudio | its binding would be ours, and LWJGL has SDL |
 | a voice as a function `time => sample` | no state, no outputs, a call for each sample |
 | `speed` as an argument of a source | two truths: at a wrong one the tone does not fit the picture |
+| a process of its own | safe from a crash in native code, which here ends the program; dearer to build |
+| FMOD, Wwise | closed |
 | `dt` in game time | a slow motion would lower all tones by the factor, and engines growl |
+
+### What the queue is worth
+Our queue alone, the holes of the system above not counted. Streams on a real card, made silent behind the mixer, beside busy threads of the same nice value, 32 threads, PipeWire, a period of 256, one run each. Before is 2 blocks, one more after a gap, 4 at most.
+| | dry in 30 s, a stream | queue, mean ms |
+|---|---|---|
+| a quarter of the cores at other work, two streams, 40 s | 0, before 0.4 | 30, before 17 |
+| 64 threads of 2 programs, three streams | 0, before 1.0 | 47, before 21 |
+| 384 threads of 8 programs, three streams | 0.3, before 2.7 | 53, before 21 |
+
+By records of when a thread woke, the same for each rule; under load 47 of them, 17 minutes in all, fresh is each from its start and steady all in one; light, 8 minutes, is a quarter of the cores at other work. In 30 s, and in ms over the period:
+| Reserve in blocks | dry, fresh | dry, steady | mean ms | dry, light | mean ms, light | quiet |
+|---|---|---|---|---|---|---|
+| 2, to 4 after gaps | 1.14 | 0.51 | 21 | 0.08 | 15 | 11 |
+| 4 always | 0.51 | 0.45 | 21 | 0 | 21 | 21 |
+| 6 always | 0.24 | 0.24 | 32 | 0 | 32 | 32 |
+| 4 to 12 by the longest delay | 0.33 | 0.18 | 34 | 0 | 23 | 21 |
+| 2 to 12 by the longest delay | 0.42 | 0.21 | 34 | 0.08 | 19 | 11 |
+| **2, 5 by six short ones, to 12 by the longest** | 0.27 | 0.12 | 37 | 0 | 27 | 11 |
+| the same, by three or by ten short ones | 0.27, 0.30 | 0.12, 0.15 | 37, 36 | 0, 0 | 28, 25 | 11 |
+
+With 60 s before it gives back 0.09 for 0.12 and 48 ms for 37; 16 blocks at most gave none less for 4 ms more. What is left are leaps of 40 to 80 ms that nothing tells beforehand: 10 blocks always, 53 ms at rest too, would still have 0.09.
 
 **Not measured**: from the call to the ear by a microphone; Windows and weak machines; a card that is pulled out by hand.

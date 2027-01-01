@@ -382,7 +382,7 @@ final class RoadLine private[nature](val road: Road, below: (Double, Double) => 
   }
 
   /** metres from the middle that a piece with such a bank is known */
-  private def reachOf(bank: Double): Double = half + Math.max(RoadLine.shoulder + bank, RoadLine.told)
+  private def reachOf(bank: Double): Double = half + Math.max(RoadLine.shoulder + bank, GroundLimits.told)
 
   /** the numbers of the segments near each square, of those that are `taken` */
   private def squaresOf(taken: Int => Boolean): Array[Array[Int]] = {
@@ -533,8 +533,6 @@ object RoadLine {
 
   /** metres of level ground beside a road */
   private inline val shoulder = 0.7
-  /** metres from the edge within which who asks for the distance gets it */
-  private inline val told = 12.0
   /** from the middle to a rut, half of what is between the wheels of a car */
   private[nature] inline val rut = 0.8
   /** metres of a bank for one of height: no steeper than 1 to 2 on level land, for a smooth step is 1.5 times as steep in its middle, so turf holds on it */

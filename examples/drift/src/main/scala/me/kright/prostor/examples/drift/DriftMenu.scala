@@ -3,12 +3,13 @@ package me.kright.prostor.examples.drift
 import imgui.ImGui
 import imgui.flag.{ImGuiCond, ImGuiWindowFlags}
 import me.kright.prostor.engine.ProstorApp
-import me.kright.prostor.examples.sounds.{DemoSound, Gamepad, MenuPad, SoundRows, TuningRows}
+import me.kright.prostor.engine.panel.MenuPad
+import me.kright.prostor.examples.sounds.{DemoSound, SoundRows, TuningRows}
 import org.lwjgl.glfw.GLFW.GLFW_KEY_TAB
 
 /** What a player tells of the sound, and the way out: Tab or Start of a gamepad opens it over the drive, which goes on. */
-final class DriftMenu(app: ProstorApp, sound: DemoSound, heard: CarSound, pad: Gamepad) {
-  private val navigation = new MenuPad(pad)
+final class DriftMenu(app: ProstorApp, sound: DemoSound, heard: CarSound) {
+  private val navigation = new MenuPad(app.input.pad)
   private val rows = new SoundRows(sound, CarSound.buses)
   private val numbers = new TuningRows
   private var isOpen, hasEnough = false

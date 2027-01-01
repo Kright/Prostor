@@ -149,7 +149,7 @@ private[sound] final class PlacedSounds {
     val bus = source.bus
     table.sourceVoices(i) = source.voice.playing.nn.slot
     table.sourceOutputs(i) = source.output
-    table.sourceBuses(i) = if (bus == null) PlacedSounds.outside else bus.index
+    table.sourceBuses(i) = if (bus == null) PlacedSounds.outside else bus.heard.index
     table.sourceJumps(i) = source.jumps
     table.isCarried(i) = source.isCarried
     table.isLeaving(i) = source.isLeaving

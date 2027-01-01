@@ -3,7 +3,7 @@ package me.kright.prostor.sound.mixing
 import me.kright.prostor.sound.files.Sinc
 
 /** Reads a [[DelayRing]] between its samples, by a windowed sinc of 8: DESIGN.md, 3. */
-private[sound] object SincReader {
+private[prostor] object SincReader {
   inline val taps = 8
   /** the newest sample it asks for is so far behind the place it reads */
   inline val ahead = 4

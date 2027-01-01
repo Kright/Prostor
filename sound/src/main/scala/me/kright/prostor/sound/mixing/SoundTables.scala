@@ -1,5 +1,7 @@
 package me.kright.prostor.sound.mixing
 
+import me.kright.prostor.sound.SoundBus
+
 import java.util.concurrent.atomic.{AtomicInteger, AtomicIntegerArray}
 
 /** The way from the loop to one mixer and back. Three tables: one is written, one is read and the newest that is whole waits; nobody waits for the other.
@@ -20,6 +22,8 @@ private[sound] final class SoundTables(val isRecorded: Boolean) {
   /** the run whose clip has been heard to the end */
   val voicesEnded = new AtomicIntegerArray(SoundTable.sources)
   val flatsDone = new AtomicIntegerArray(SoundTable.flats)
+  /** the run that is closed and changes nothing any more */
+  val busesDone = new AtomicIntegerArray(SoundBus.most)
 
   /** seconds */
   def now: Double = if (isRecorded) recorded else System.nanoTime() * 1e-9

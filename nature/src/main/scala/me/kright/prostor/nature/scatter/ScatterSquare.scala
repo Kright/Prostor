@@ -38,10 +38,9 @@ private[nature] final class ScatterSquare(layer: ScatterLayer, val column: Int, 
     val found = Array.fill(places.length)(ArrayBuffer.empty[Placement])
     val point = new LandPoint
     for (i <- column * cells until (column + 1) * cells; k <- row * cells until (row + 1) * cells) {
-      val scale = layer.cells.scale(i, k)
-      if (Thinning.classOf(scale) == size) {
+      if (Thinning.classOf(layer.cells.scale(i, k)) == size) {
         val model = layer.modelAt(i, k, point)
-        if (model >= 0) found(model) += Placement.at(layer.cells.x(i, k), point.height, layer.cells.z(i, k), layer.cells.yaw(i, k), scale)
+        if (model >= 0) found(model) += Placement.at(layer.cells.x(i, k), point.height, layer.cells.z(i, k), layer.cells.yaw(i, k), layer.scaleAt(i, k, model, point))
       }
     }
     for (model <- found.indices if found(model).nonEmpty) {

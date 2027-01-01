@@ -1,6 +1,6 @@
 // gives: const bool seesLights; vec3 mirroredLight(Surface s, SurfacePoint at, Reflector r, vec3 triangle, float roughness)
 // gives: vec3 raysMet(uvec2 reflections, Surface s, SurfacePoint at, Reflector r, vec3 triangle, float roughness, out float share); int raysSent
-// takes: brdf, environment, lighting, material_row, object_extra, places, position, ray_frame, ray_thing, sampling, scene_push, shown_side, surface, surface_light
+// takes: brdf, environment, lighting, material_row, object_extra, places, position, ray_frame, ray_stand_in, ray_thing, sampling, scene_push, shown_side, surface, surface_light
 // takes: vertex_color, vertex_position, vertex_surface
 
 const bool seesLights = true;
@@ -142,7 +142,13 @@ vec3 rayLight(RayFrame rays, vec3 from, vec3 direction, float width, float sprea
     float uvOfMaterial = sqrt(abs(row.uvX.x * row.uvY.y - row.uvX.y * row.uvY.x));
     coveredUv = width * met.uvPerMetre * uvOfMaterial / max(-dot(met.triangle, direction), 0.1);
     if (isThin(row)) met.at = thinPoint(met.at, met.triangle);
-    Surface s = standardSurface(met.at, row);
+    Surface s;
+    if (isRayStandIn(hit.thing)) {
+      met.at = stoodFor(met.at);
+      // its triangles lean otherwise than that
+      met.triangle = met.at.normal;
+      s = standInSurface(met.at, row);
+    } else s = standardSurface(met.at, row);
     coveredUv = -1.0;
     bool isGlass = isRayGlass(hit.thing);
     if (!isGlass) s.transmission = 0.0;

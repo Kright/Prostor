@@ -5,7 +5,7 @@ Faults of these jars are reported to Prostor, not to Valve. Steam Audio is a tra
 
 - **What is left out**: Intel IPP, Embree, FFTS, Radeon Rays and TrueAudio Next, which its own builds have or may have, and MySOFA, by which it reads heads from files.
 - **What is changed**, each file with a word on it at its head, all in `tools/acoustics-natives.patch` of Prostor: it is built by GCC for Windows too; tables need not be aligned; numbers next to 0 are taken for 0; its rays are the same in each run;
-  the bass of the measured head is as loud in both ears, and no longer upside down; echoes come from four directions of the world and are as loud as a wall makes them, finer in time, without what comes within 10 ms; the newest of them is never lost.
+  the bass of the measured head is as loud in both ears, and no longer upside down; echoes come from four directions of the world and are as loud as a wall makes them, with no leap where a single ray ends near a source, finer in time, without what comes within 10 ms and, if asked, without the images of near walls; the newest of them is never lost.
 - **What is added**, of Prostor and no part of Steam Audio: `prostor_shadow` asks how much of a ball is hidden and by what; `prostor_flight` tells what still flies among the walls, and the energies found of a source;
   `prostor_late` levels late echoes in closed places; `prostor_flush` takes numbers next to 0 for 0, which some processors are slow with.
 - **Made of** the tag `v4.8.1`, commit `0da18255cca520771f363ee01f100572b39a308e`, by the script `tools/acoustics-natives` in the repository of Prostor.

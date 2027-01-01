@@ -9,6 +9,8 @@ private[acoustics] final class BandGains {
   private var low, middle, high = 0f
   private var underLow, underMiddle = 0f
 
+  def isOpen: Boolean = low != 0 || middle != 0 || high != 0
+
   /** to other gains within the block, and the result is added to `sum` */
   def addTo(sum: Array[Float], samples: Array[Float], toLow: Double, toMiddle: Double, toHigh: Double): Unit = {
     // of what is under 800, under 8000 and of all

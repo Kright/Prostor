@@ -13,6 +13,6 @@ final class SpaceListener {
   var from, to = 0.0
   /** It goes into a file and not to a card: a space may take its time, and has to be the same from run to run. */
   var isRecorded = false
-  /** the bus `outside` */
+  /** the bus [[SoundWorld.echoBus]] */
   var left, right: Array[Float] = Array.emptyFloatArray
 }

@@ -90,3 +90,5 @@ line.nearest(at: Pga3dPoint): Double                                    // of a 
 - `Roads` takes the `look` that the ground has then: make it again after another one, as `Nature` does. No tree grows through a deck, and the ground below is darker; a car there is not, the sky shines on it as anywhere.
 - **Water under it** mirrors it and has its shadow; foam is at the shore alone, not around piers.
 - It costs the pixels it covers, no more than ground would there: a frame with nothing but one takes 0.6 to 0.7 ms on an RTX 4080 and 9 to 10 on a Steam Deck at 1280 × 720, sky and all. **Farther than a kilometre** the ground may stand out of its ends, by a pixel or two.
+
+**Not built**: tunnels; round corners and lines that stop where two roads meet. Lanes, lights and right of way are a game's.

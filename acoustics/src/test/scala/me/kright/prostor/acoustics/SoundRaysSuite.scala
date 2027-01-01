@@ -2,10 +2,14 @@ package me.kright.prostor.acoustics
 
 import me.kright.gametools.pga3d.geom.Pga3dAABB
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dTranslator, Pga3dVector}
+import me.kright.gametools.util.withLock
 import me.kright.prostor.model.Placement
 import me.kright.prostor.sound.*
 import org.scalatest.funsuite.AnyFunSuite
 
+import java.lang.management.ManagementFactory
+import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
@@ -105,28 +109,61 @@ class SoundRaysSuite extends AnyFunSuite {
     }
   }
 
-  test("the mixer never waits for the rays: a block among walls that come and go takes no longer than one that has them") {
+  /** 16 sources in a town, mixed on this thread as fast as it goes */
+  private def inTown(body: (AcousticWorld, MixerByHand) => Unit): Unit = {
     val sound = new SoundWorld
     Using.resource(new AcousticWorld(AcousticQuality.Finest, Ears.Headphones)) { acoustics =>
       sound.space = acoustics
       for (i <- 0 until 16) sound.play(Built.hiss(), Pga3dPoint(i - 8, 1.7, 3), levelDb = 80, isLooped = true)
       acoustics.add(Built.town)
       val mixer = new MixerByHand(sound, isRecorded = false)
-      def times(): Array[Double] = Array.fill(1500) {
-        val from = System.nanoTime()
-        mixer.frame(head, blocks = 1)
-        (System.nanoTime() - from) / 1e6
-      }.sorted
-      times()
-      val still = times()
+      for (_ <- 0 until 1500) mixer.frame(head, blocks = 1)
+      body(acoustics, mixer)
+    }
+  }
+
+  // Both without a clock: beside other programs a block takes up to ten times as long, by the time of the processor too, and nobody has waited.
+  test("the mixer never waits for the rays: among walls that come and go its thread is not once blocked or parked") {
+    inTown { (acoustics, mixer) =>
       @volatile var isOver = false
-      val builder = Thread.ofPlatform.start { () => while (!isOver) acoustics.add(Built.town, Placement.at(500, 0, 0)).close() }.nn
-      // other programs take the cores for a round or two; a lock would be met in each
-      val rounds = Array.fill(6)(times())
+      @volatile var changes = 0
+      val builder = Thread.ofPlatform.start { () =>
+        while (!isOver) {
+          acoustics.add(Built.town, Placement.at(500, 0, 0)).close()
+          changes += 1
+        }
+      }.nn
+      def waits: Long = {
+        val told = ManagementFactory.getThreadMXBean.nn.getThreadInfo(Thread.currentThread.threadId).nn
+        told.getBlockedCount + told.getWaitedCount
+      }
+      val before = waits
+      val times = ArrayBuffer[Double]()
+      while (times.size < 6000 || changes < 200) times += 1000 * ProcessorTime.of(mixer.frame(head, blocks = 1))
+      val waited = waits - before
       isOver = true
       builder.join()
-      info(f"half of the blocks under ${still(750)}%.2f ms, 99 of 100 under ${still(1485)}%.2f; among changes " + rounds.map(round => f"${round(750)}%.2f and ${round(1485)}%.2f").mkString(", "))
-      assert(rounds.map(_(1485)).min < 5)
+      val sorted = times.sorted
+      info(f"it waited $waited times in ${times.size} blocks and $changes changes; half of the blocks under ${sorted(times.size / 2)}%.2f ms, 99 of 100 under ${sorted(times.size * 99 / 100)}%.2f")
+      assert(waited == 0)
+    }
+  }
+
+  test("the mixer goes on while the rays are held in the middle of their work, and does not spin for them either") {
+    inTown { (acoustics, mixer) =>
+      val (isHeld, isMixed) = (new CountDownLatch(1), new CountDownLatch(1))
+      @volatile var isMixedInTime = false
+      val holder = Thread.ofPlatform.start { () =>
+        acoustics.working.withLock {
+          isHeld.countDown()
+          isMixedInTime = isMixed.await(60, TimeUnit.SECONDS)
+        }
+      }.nn
+      isHeld.await()
+      for (_ <- 0 until 300) mixer.frame(head, blocks = 1)
+      isMixed.countDown()
+      holder.join()
+      assert(isMixedInTime)
     }
   }
 }

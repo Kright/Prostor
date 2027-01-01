@@ -35,6 +35,10 @@ class VulkanPipelineCacheSuite extends VulkanGlslSuite {
   /** llvmpipe compiles at the first draw, and has nothing to keep of a pipeline that nobody has drawn by */
   private def isLarger(card: VulkanPhysicalDevice, now: Long, before: Long): Boolean = if (card.driver.startsWith("llvm")) now == before else now > before
 
+  /** Intel's driver of Mesa keeps fewer or more bytes of the same program, by what its own cache on the disk has of it */
+  private def isAsLarge(card: VulkanPhysicalDevice, now: Long, before: Long, empty: Long): Boolean =
+    if (card.driver.startsWith("Intel open-source Mesa")) now > empty else now == before
+
   private def filesOf(folder: Path): Seq[Path] = Using.resource(Files.list(folder).nn)(_.iterator.nn.asScala.toSeq)
 
   private def spoilt(folder: Path)(change: Array[Byte] => Array[Byte]): Unit = {
@@ -59,11 +63,12 @@ class VulkanPipelineCacheSuite extends VulkanGlslSuite {
 
   cardTest("what is made is on the disk after `save`, for a program that is killed later") { card =>
     val folder = newFolder()
+    val empty = keptBytes(card, newFolder())
     withDevice(card, folder) {
       makeProgram(2)
       device.pipelineCache.save()
       assert(device.pipelineCache.unsaved == 0 && filesOf(folder) == Seq(device.pipelineCache.file.nn))
-      assert(keptBytes(card, folder) == device.pipelineCache.bytes)
+      assert(isAsLarge(card, keptBytes(card, folder), device.pipelineCache.bytes, empty))
     }
   }
 
@@ -77,6 +82,7 @@ class VulkanPipelineCacheSuite extends VulkanGlslSuite {
         all
       },
       "a picture" -> (_ => Array.tabulate(5000)(i => (i * 31).toByte)))
+    val none = keptBytes(card, newFolder())
     for ((name, spoil) <- spoils) {
       val folder = newFolder()
       withDevice(card, folder)(makeProgram(3))
@@ -86,7 +92,7 @@ class VulkanPipelineCacheSuite extends VulkanGlslSuite {
         assert(device.pipelineCache.trouble != null, name)
         makeProgram(3)
       }
-      assert(keptBytes(card, folder) == whole, name)
+      assert(isAsLarge(card, keptBytes(card, folder), whole, none), name)
     }
   }
 

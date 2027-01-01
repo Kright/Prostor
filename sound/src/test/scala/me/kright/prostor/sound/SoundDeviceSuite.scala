@@ -39,10 +39,13 @@ class SoundDeviceSuite extends AnyFunSuite {
       assert(sound.explain(siren).startsWith("heard: 75 dB"))
 
       val heard = device.last
-      val (seconds, tone, level, rough) = (heard.seconds, heard.toneAt(0.5), heard.levelDb(), roughness(heard.left, 500))
       info(f"a load of ${100 * device.load}%.1f %%, ${device.gaps} gaps")
-      val isRight = Math.abs(seconds - 1) < 0.01 && Math.abs(tone - 500) < 0.1 && Math.abs(level - (95 - 20 - 105 - 3 - 3)) < 0.1 && rough < 1.05
-      if (isRight) "" else s"$seconds s, $tone Hz, $level dB, a roughness of $rough, ${device.gaps} gaps"
+      if (Math.abs(heard.seconds - 1) > 0.01) s"${heard.seconds} s, ${device.gaps} gaps"
+      else {
+        val (tone, level, rough) = (heard.toneAt(0.5), heard.levelDb(), roughness(heard.left, 500))
+        val isRight = Math.abs(tone - 500) < 0.1 && Math.abs(level - (95 - 20 - 105 - 3 - 3)) < 0.1 && rough < 1.05
+        if (isRight) "" else s"$tone Hz, $level dB, a roughness of $rough, ${device.gaps} gaps"
+      }
     }
     assert(threads.isEmpty)
     assert(sound.explain(siren) == "not heard: there is no SoundDevice")
@@ -58,6 +61,19 @@ class SoundDeviceSuite extends AnyFunSuite {
       assert(!sound.report.contains("too late"))
     }
     assert(!music.hasEnded)
+  }
+
+  test("a voice that is slow again and again is a gap at first: the queue grows until it holds that, and the report says so") {
+    val sound = new SoundWorld
+    sound.add(new SoundSource(new SlowVoice(everyBlocks = 40, seconds = 0.025), Pga3dPoint(0, 0, 3), levelDb = 90))
+    Using.resource(new SoundDevice(sound, driver = driver)) { device =>
+      run(sound, frames = 60)(_ => ())
+      val before = device.gaps
+      var longest = 0.0
+      run(sound, frames = 120)(_ => longest = Math.max(longest, device.queue))
+      assert(device.gaps - before <= 2 && longest > 0.03, s"${device.gaps - before} gaps of nine delays, a queue of $longest s at most")
+      assert(sound.report.contains("ms late: the machine is busy"))
+    }
   }
 
   test("a driver or a card that is not there is told, and the game goes on: clips end and it is asked again") {

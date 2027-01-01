@@ -49,12 +49,18 @@ private[sound] final class SoundTable {
   val flatAges: Array[Long] = new Array[Long](SoundTable.flats)
   val flatGains: Array[Double] = new Array[Double](SoundTable.flats)
   val isFlatLeaving: Array[Boolean] = new Array[Boolean](SoundTable.flats)
+  val isFlatHeld: Array[Boolean] = new Array[Boolean](SoundTable.flats)
 
-  /** a parent stands before its children */
-  var buses = 0
+  val flatBuses: Array[Int] = new Array[Int](SoundTable.flats)
+
+  /** its index */
+  var echoBus: Int = PlacedSounds.outside
+  /** 0 where there is none */
+  val busRuns: Array[Int] = new Array[Int](SoundBus.most)
   val busParents: Array[Int] = new Array[Int](SoundBus.most)
   val busGains: Array[Double] = new Array[Double](SoundBus.most)
   val busEffects: Array[ArraySeq[SoundEffect]] = Array.fill(SoundBus.most)(ArraySeq.empty)
+  val isBusClosed: Array[Boolean] = new Array[Boolean](SoundBus.most)
 }
 
 

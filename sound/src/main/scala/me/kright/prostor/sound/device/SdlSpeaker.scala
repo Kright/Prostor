@@ -16,22 +16,44 @@ import scala.util.Using
 
 /** A sound card that is open, and the queue before it. It never calls Java. For one thread.
  *
+ * Behind the last block waits its [[QueueEnd]], and the next block takes its place unless the card has begun to take it: SDL reads the memory of the blocks from here when the card wants them and not before.
+ *
  * @param stream of SDL; it changes the rate and the channels to those of the card
  * @param period samples that the card takes at once */
-private[sound] final class SdlSpeaker private(val stream: Long, val period: Int) extends AutoCloseable {
+private[sound] final class SdlSpeaker(val stream: Long, val period: Int) extends AutoCloseable {
   private val arena = Arena.ofConfined()
-  private val bytes = arena.allocate(2 * SoundBlock.frames * 4L, 4)
+  /** a ring, longer than any queue */
+  private val slots = period / SoundBlock.frames + SdlSpeaker.slotsBesidePeriod
+  private val memory = arena.allocate(slots * SdlSpeaker.blockBytes, 16)
+  private var endSlot = 0
+  private val end = new Array[Float](2 * SoundBlock.frames)
+  private val rising = new Array[Float](2 * SoundBlock.frames)
 
-  /** samples that wait for the card */
-  def queued: Int = SDL_GetAudioStreamQueued(stream) / 8
+  /** samples that wait for the card, its end not counted: below 0 once that is being heard, or when nothing has been put yet */
+  def queued: Int = SDL_GetAudioStreamQueued(stream) / 8 - SoundBlock.frames
 
   /** left, right, left, right, …
    *
    * @return whether SDL has taken them */
   def put(samples: Array[Float]): Boolean = {
-    MemorySegment.copy(samples, 0, bytes, ValueLayout.JAVA_FLOAT, 0, samples.length)
-    nSDL_PutAudioStreamData(stream, bytes.address, bytes.byteSize.toInt)
+    require(queued < (slots - 3) * SoundBlock.frames, "a queue that the ring of blocks holds")
+    QueueEnd.after(samples, end)
+    QueueEnd.rising(samples, rising)
+    SDL_LockAudioStream(stream)
+    try {
+      if (queued >= 0) copy(samples, endSlot)
+      else if (!append(rising)) return false
+      append(end)
+    } finally SDL_UnlockAudioStream(stream)
   }
+
+  private def append(block: Array[Float]): Boolean = {
+    endSlot = (endSlot + 1) % slots
+    copy(block, endSlot)
+    nSDL_PutAudioStreamDataNoCopy(stream, memory.address + endSlot * SdlSpeaker.blockBytes, SdlSpeaker.blockBytes.toInt, 0, 0)
+  }
+
+  private def copy(block: Array[Float], slot: Int): Unit = MemorySegment.copy(block, 0, memory, ValueLayout.JAVA_FLOAT, slot * SdlSpeaker.blockBytes, block.length)
 
   /** it is open and still, so that it begins with a full queue */
   def start(): Unit = SDL_ResumeAudioStreamDevice(stream)
@@ -47,6 +69,10 @@ private[sound] final class SdlSpeaker private(val stream: Long, val period: Int)
 
 
 private[sound] object SdlSpeaker {
+  private inline val blockBytes = 2 * SoundBlock.frames * 4L
+  /** the longest reserve, the blocks of a fade, the end, and those that the card is at */
+  private inline val slotsBesidePeriod = SoundReserve.most + 12
+
   /** SDL counts who has begun it, but by a plain number: two threads at once end it under one another */
   private val lock = new ReentrantLock
 

@@ -45,6 +45,7 @@ new FixedStep(step, longest = 0.25)     // physics.advance(app.dt)(…), then `s
 new SteppedPose(start)                  // step(pose), at(physics.share): between the last two
 new FlyingCamera(position, yaw = 0, pitch = 0, speed = 10, holdsMouse = false)
 app.input.isDown(key); app.input.wasPressed(key); app.input.axis(plus, minus)  // names of keys are GLFW's; dx, dy, wheel, typed, controllers
+app.input.pad.isDown(button); app.input.pad.wasPressed(button); app.input.pad.axis(index); app.input.pad.trigger(index)  // the first gamepad, GLFW_GAMEPAD_…; hold(buttons, axes) in a test
 app.scope: CloseableScope               // app.scope(resource): closed with the app, before its device
 ```
 - **`dt` is for motion**, whole periods of the display, 0.1 s at most: a stall is lost.
@@ -62,6 +63,7 @@ app.scope: CloseableScope               // app.scope(resource): closed with the 
 - `app.floorGrid.isShown = true`: lines at each metre.
 - `val pace = new AppPace(app)`, `pace.draw()` each turn: `120 fps   GPU 3.4 ms`.
 - `panels = true`: `ImGui` between `nextFrame` and `draw`; what panels take `app.input` lacks. **Trap: without it that is an `UnsatisfiedLinkError`.**
+  `isOpen = menuPad.turn(isOpen)` before your menu leads it by a gamepad, with `val menuPad = new MenuPad(app.input.pad)`: Start opens it, the cross goes, A takes.
 - **`inspector = true`**: F1 panels (times, memory, settings, scene, sky, any image), F2 the graph of the frame, F11 full screen, then three monitors, F12 a png in `pictures/`. From a menu: `app.inspecting.nn.show(AppPanel.Sky)`, `savePicture()`;
   more: `inspector/README.md`.
 

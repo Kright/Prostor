@@ -1,6 +1,6 @@
 package me.kright.prostor.sound.mixing
 
-import me.kright.prostor.sound.{SoundBlock, SoundBus, SoundSpace, SpaceBlock, SpaceListener, TwoSpeakers}
+import me.kright.prostor.sound.{SoundBlock, SoundSpace, SpaceBlock, SpaceListener, TwoSpeakers}
 
 /** Makes blocks of what the loop has told last. One thread at a time, and nothing is allocated. */
 private[sound] final class SoundMixer(tables: SoundTables) {
@@ -9,7 +9,7 @@ private[sound] final class SoundMixer(tables: SoundTables) {
   listener.isRecorded = tables.isRecorded
   private val sources = Array.tabulate(SoundTable.sources)(new SourceTrack(_, listener))
   private val flats = Array.tabulate(SoundTable.flats)(new FlatTrack(_))
-  val buses: Array[BusTrack] = Array.fill(SoundBus.most)(new BusTrack)
+  val buses = new BusTracks
   val limiter = new Limiter
 
   private val head = new Motion(7)
@@ -40,6 +40,12 @@ private[sound] final class SoundMixer(tables: SoundTables) {
   @volatile var load = 0.0
   /** by the device: how often the card had nothing to play in the middle of a sound */
   @volatile var gaps = 0L
+  /** by the device: how often the card has let two of its periods go by and taken nothing, though something waited */
+  @volatile var stops = 0L
+  /** by the device: seconds of sound that wait for the card */
+  @volatile var queue = 0.0
+  /** by the device: how late its thread has come at most since the queue began to grow, seconds; 0 while it is at its shortest */
+  @volatile var late = 0.0
   /** by the device: why there is no card */
   @volatile var refusal: String | Null = null
 
@@ -54,9 +60,10 @@ private[sound] final class SoundMixer(tables: SoundTables) {
 
     val isTableNew = frame != table.frame
     frame = table.frame
+    buses.follow(table, isTableNew)
     if (frame > 0) mixPlaced(table, isTableNew, isTimeNew)
     mixFlat(table)
-    mixBuses(table)
+    buses.mix(table, tables, number)
     finish(out)
   }
 
@@ -139,52 +146,26 @@ private[sound] final class SoundMixer(tables: SoundTables) {
       val source = sources(i)
       if (source.isHeard && voices(source.voice).isWhole) {
         source.move(table, voices(source.voice), head, seconds, isNew, isSnap = before == 0 && whole > 0)
-        mixSource(source, before, space, buses(table.sourceBuses(i)), gainUntilOutside(table, table.sourceBuses(i)))
+        mixSource(source, before, space, buses(table.sourceBuses(i)), buses.gainBeforeEchoes(table.sourceBuses(i), table.echoBus))
       }
       i += 1
     }
     if (space ne TwoSpeakers) {
-      answer(space, before)
-      checkBuses(table.buses)
+      answer(space, before, table.echoBus)
+      if (!buses.clearSpoiled()) fail("it has made what is no number")
     }
   }
 
-  /** as the last block ended */
-  private def gainUntilOutside(table: SoundTable, of: Int): Double = {
-    var gain = 1.0
-    var bus = of
-    while (bus > PlacedSounds.outside) {
-      gain *= buses(bus).gain
-      bus = table.busParents(bus)
-    }
-    gain
-  }
-
-  private def answer(space: SoundSpace, before: Double): Unit = {
-    val bus = buses(PlacedSounds.outside)
+  private def answer(space: SoundSpace, before: Double, bus: Int): Unit = {
     listener.from = before
     listener.to = whole
-    listener.left = bus.left
-    listener.right = bus.right
-    try if (space.answer(listener)) bus.isTouched = true catch { case e: Throwable => fail(e.toString) }
-  }
-
-  /** what a space has spoiled is silent for this block, and two speakers are there in its place for a second */
-  private def checkBuses(count: Int): Unit = {
-    var i = 0
-    while (i < count) {
-      val bus = buses(i)
-      if (bus.isTouched && !(Samples.areFinite(bus.left) && Samples.areFinite(bus.right))) {
-        bus.clear()
-        fail("it has made what is no number")
-      }
-      i += 1
-    }
+    try buses.echoes.answer(space, listener, bus) catch { case e: Throwable => fail(e.toString) }
   }
 
   private def mixSource(source: SourceTrack, before: Double, space: SoundSpace, bus: BusTrack, busGain: Double): Unit =
     try source.mix(before, whole, space, bus, busGain) catch { case e: Throwable => fail(e.toString) }
 
+  /** two speakers are there in its place for a second */
   private def fail(fault: String): Unit = {
     spaceFault = fault
     plainUntil = number + SoundMixer.retryBlocks
@@ -212,19 +193,6 @@ private[sound] final class SoundMixer(tables: SoundTables) {
       if (flats(i).mix(table, tables, buses)) lateStreams += 1
       i += 1
     }
-  }
-
-  private def mixBuses(table: SoundTable): Unit = {
-    var i = table.buses - 1
-    while (i > 0) {
-      val bus = buses(i)
-      if (bus.finish(table, i, number)) {
-        bus.addTo(buses(table.busParents(i)))
-        bus.clear()
-      }
-      i -= 1
-    }
-    if (table.buses > 0) buses(0).finish(table, 0, number)
   }
 
   private def finish(out: Array[Float]): Unit = {

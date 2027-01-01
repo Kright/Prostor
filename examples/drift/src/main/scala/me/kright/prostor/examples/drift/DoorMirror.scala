@@ -1,8 +1,7 @@
 package me.kright.prostor.examples.drift
 
 import me.kright.gametools.pga3d.{Pga3dRotor, Pga3dVector}
-import me.kright.prostor.engine.FrameInput
-import me.kright.prostor.examples.sounds.Gamepad
+import me.kright.prostor.engine.{FrameInput, Gamepad}
 import me.kright.prostor.scene.{Scene, SceneNode}
 import org.lwjgl.glfw.GLFW.*
 

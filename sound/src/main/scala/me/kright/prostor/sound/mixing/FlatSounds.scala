@@ -28,11 +28,14 @@ private[sound] final class FlatSounds {
         if (clip != null && !sound.isLooped && sound.age >= clip.left.length) sound.isStopped = true
         if (tables != null && !sound.isStopped) begin(sound)
       }
-      sound.age += dt * SoundBlock.rate
       if (sound.isStopped && sound.slot < 0) {
         sound.end()
         sounds.remove(i)
-      } else i += 1
+      } else {
+        // a stream waits for a mixer
+        if (sound.slot < 0 && sound.clip != null && !sound.isHeld) sound.age += dt * SoundBlock.rate
+        i += 1
+      }
     }
   }
 
@@ -45,7 +48,9 @@ private[sound] final class FlatSounds {
       if (sound != null) {
         table.flatGains(i) = Samples.gain(sound.gain)
         table.flatAges(i) = ages(i)
+        table.flatBuses(i) = sound.bus.heard.index
         table.isFlatLeaving(i) = sound.isStopped
+        table.isFlatHeld(i) = sound.isHeld
       }
       i += 1
     }

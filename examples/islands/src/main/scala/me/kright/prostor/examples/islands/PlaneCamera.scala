@@ -3,15 +3,14 @@ package me.kright.prostor.examples.islands
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.ProstorApp
 import me.kright.prostor.engine.camera.ChaseCamera
-import me.kright.prostor.examples.sounds.Gamepad
 import org.lwjgl.glfw.GLFW.*
 
 /** Behind the plane, where the mouse has turned it and as far as the wheel has moved it, or free of it: then the keys fly it, by the time of who looks and not of the world. */
-final class PlaneCamera(app: ProstorApp, ground: Archipelago, pad: Gamepad) {
+final class PlaneCamera(app: ProstorApp, ground: Archipelago) {
   private val chase = new ChaseCamera(PlaneCamera.nearest, PlaneCamera.usual, farthest = 100)
   private val camera = chase.flying
   camera.speed = 40
-  private val sticks = new CameraSticks(pad)
+  private val sticks = new CameraSticks(app.input.pad)
   private var isAway = false
   /** how high it stands behind the plane, a share of the distance: more, and the ground before the nose is seen */
   var lift: Double = PlaneCamera.usualLift

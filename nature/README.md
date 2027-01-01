@@ -55,9 +55,10 @@ val isCrash = plane.y < range.surface(plane.x, plane.z)                         
 
 ## 2. Asking the land
 ```scala signatures
-new Land(wild: (Double, Double) => Double, water: Double = Double.NegativeInfinity, cover: (Double, Double) => Double = Lands.groves(seed = 5), limits: GroundLimits = GroundLimits(), roads: ArraySeq[Road] = ArraySeq.empty)
-Land.of(hills: HeightMap, water = Double.NegativeInfinity, cover = Lands.groves(seed = 5), limits = GroundLimits(), roads = ArraySeq.empty)   // a grid of a file or an editor; beyond its edge it goes on level
+new Land(wild: (Double, Double) => Double, water: Double = Double.NegativeInfinity, cover: (Double, Double) => Double = Lands.groves(seed = 5), limits: GroundLimits = GroundLimits(), roads: ArraySeq[Road] = ArraySeq.empty, plots: ArraySeq[Plot] = ArraySeq.empty)
+Land.of(hills: HeightMap, water = Double.NegativeInfinity, cover = Lands.groves(seed = 5), limits = GroundLimits(), roads = ArraySeq.empty, plots = ArraySeq.empty)   // a grid of a file or an editor; beyond its edge it goes on level
 land.withRoads(more: Road*): Land
+land.withPlots(more: Plot*): Land               // section 10
 land.height(x, z): Double                       // metres
 land.surface(x, z): Double                      // of the ground or the water, whichever is higher
 land.at(x, z, to: LandPoint)                    // all there is to know of a place
@@ -81,8 +82,8 @@ val far = land.hit(camera.position, camera.forward, within = 500)
 ```
 - **A land is a pure function**, asked by several threads at once, physics too, and without garbage. Yours has to be so as well: `Land((x, z) => 10 * Math.sin(x / 50))`. `at` costs five times `height`, `hit` 20 to 100 times.
 - **`cover`**, 0 to 1, is how much of the ground crowns are to hide: trees stand by it, and litter lies there in place of grass. It is kept off roads, water, cliffs and heights by itself.
-- **`GroundLimits`** says where kinds begin: `heathFrom` and `snowFrom` in metres of height, `rockFrom` as a slope, `sandTo` over the water. The picture differs from `kind` by some metres at a border.
-- `hit` may pass a crest thinner than 0.2 % of the way to it. A click finds the drawn ground too, by `app.pick`; **rays of reflections do not see it**.
+- **`GroundLimits`** says where kinds begin: `heathFrom` and `snowFrom` in metres of height, `rockFrom` as a slope, `sandTo` over the water. **Crowns that close over a road** or a plot: trunks stand from `crownsFrom` metres beside its edge, all of the wood from `crownsWhole`; `GroundLimits(crownsFrom = 0.7, crownsWhole = 2)` in place of 2.5 and 9, and tall kinds with wide crowns, as `oak`. The picture differs from `kind` by some metres at a border.
+- `hit` may pass a crest thinner than 0.2 % of the way to it. A click finds the drawn ground too, by `app.pick`; rays of reflections only if they are to (4).
 - `Noise.octaves`, `Noise.ridges` and `Noise.value` are for a land of your own.
 
 ## 3. Roads
@@ -98,7 +99,11 @@ A smooth line through two points or more, that the land is levelled to: wheels, 
 ground.look = GroundLook(grass = LinearColor(0.09, 0.08, 0.03), snow = LinearColor(0.7, 0.75, 0.8))   // autumn, between two frames
 val stony = new Ground(app, land, pictures = Ground.pictures.copy(rock = granite))                     // your own, near the eye
 ```
-`GroundLook` has a colour for each kind, the mean of it; pictures make it lighter and darker. With `isPlain = true` fewer of them are read, up to 0.7 ms less on a weak card, and turf is seen to repeat. A `GroundPictures` has a normal in red and green, height in blue, by which kinds reach into each other, and lightness in alpha; each repeats without a seam.
+`GroundLook` has a colour for each kind, the mean of it; pictures make it lighter and darker. With `isPlain = true` fewer of them are read, up to 0.7 ms less on a weak card, and turf is seen to repeat.
+**Polished things mirror the land with `GroundLook(isSeenByRays = true)`**, in an app with `hasRays = true`; else they show an even grey ground there. Rays then meet a coarse mesh of it: cells of 1 m around the eye to 16 m at 250 m, a little under the land, in its mean colours, with its shadows and the dark under crowns.
+It costs a strong card 0.1 ms and the loop 0.1 ms while you drive, and nothing when it is off or there are no rays. It has neither pictures nor relief nor blades, so it is for paint and glass: in a large flat mirror by rays the meadow is bare. In a plot it follows `plot.height`: give one if your ground lies lower than the land would.
+
+A `GroundPictures` has a normal in red and green, height in blue, by which kinds reach into each other, and lightness in alpha; each repeats without a seam.
 
 **A material of yours that lies or grows on it** has the functions of the ground, `heightAt`, `normalAt`, `fromRoad` and `coverAt` at x and z, as it is drawn in this frame:
 ```scala
@@ -133,13 +138,17 @@ GrassLook(tall = 0.5, end = 90, density = 1, flowers = 1, isCards = false, green
 
 ## 6. Woods and stones
 ```scala signatures
-new Woods(app, land, startLook = WoodsLook(), startWind = null, ground = null)   // types = Woods.types; give it ground.windows, or a wood is not dark inside
-WoodsLook(kinds = WoodsLook.mixed, spacing = 6.5, end = 5000, seed = 5)   // kind -> share; WoodsLook.none
+new Woods(app, land, startLook = WoodsLook(), startWind = null, ground = null)   // types = Woods.types; give it ground.windows, or a wood is not dark inside and is brown beyond `end`
+WoodsLook(kinds = WoodsLook.mixed, spacing = 6.5, end = 5000, seed = 5, shareAt = KindByPlace.needlesAbove, tallAt = KindByPlace.one)   // kind -> share; WoodsLook.none
+WoodsLook.belts(foot, top, water = Double.NegativeInfinity)   // the woods of a mountain between two heights
 woods.near(x, z, radius)(take)                  // each Plant whose foot is there: kind, place, height, trunkRadius, crownRadius
 woods.push(place, radius = 0.3)                 // out of the trunks, for who walks
+new WoodsPlan(land, look = WoodsLook())         // the same `near` and `push` without an app: for a server, a test, physics; `woods.plan` is that of the drawn ones
 new Stones(app, land, startLook = StonesLook(), ground = null)   // types = Stones.types; StonesLook(density = 1, spacing = 5, end = 1200, seed = 5); StonesLook.none
 stones.near(x, z, radius)(take)                 // each Stone: place, radius
 Plants.model(kind, shape = 1)                   // one tree for places of your own, or Scatter(land, spacing, seed)(box)(chance)
+Plants.source(kind, shape = 1)                  // the same for a loader that reads models by their source: many cells share one
+Plants.blow(scene, plant, wind)                 // once for each model of a plant that is in the scene, or it stands still
 ```
 ```scala
 val birches = Land(Lands.hills(high = 30, seed = 3), cover = (x, z) => if (Math.hypot(x, z) < 15) 0 else 0.9)   // a clearing in a wood
@@ -147,14 +156,29 @@ val woods = new Woods(app, birches, WoodsLook(kinds = ArraySeq(PlantKind.birch -
 walker = woods.push(walker)
 var isCrash = false
 woods.near(plane.x, plane.z, radius = 8)(tree => if (plane.y < tree.place.y + tree.height) isCrash = true)
+val onServer = new WoodsPlan(birches, woods.look)   // the same trunks where there is no card
 woods.look = woods.look.copy(spacing = 9)       // at any time: the old wood is seen until the new one is there
 val camp = Scatter(birches, spacing = 6, seed = 4)(box)(point => if (point.cover == 0) 0.5 else 0)
 app.build("tents", camp)(Model(SolidMesh.box("tent", -1, 0, -1, 1, 1.5, 1), Material("canvas")))
 ```
-- Where trees stand is the `cover` of the land, which kinds and how close is the look: `oak`, `birch`, `spruce`, `pine`, `dead`, `bush` of `PlantKind`, or yours, `PlantKind.oak.copy(name = "red oak", leafColor = …)`. Kinds keep together, those with needles higher up; what is lower than
+**Which kinds grow where, and how tall**: `shareAt` is times the share of a kind at a place, `tallAt` times its size, 0.25 to 2.
+```scala
+val beech = PlantKind.oak.copy(name = "beech", height = 20, leafColor = LinearColor(0.060, 0.102, 0.028), barkColor = LinearColor(0.16, 0.15, 0.14))
+val hill = WoodsLook(kinds = ArraySeq(beech -> 3.0, PlantKind.oak -> 1.0, PlantKind.pine -> 1.0, PlantKind.spruce -> 2.0),
+  shareAt = (kind, x, z, at) =>                        // `at` is the LandPoint there; smoothStep is of MathUtil
+    if (kind == PlantKind.pine) smoothStep(150, 50, Math.hypot(x - 400, z))      // on one stretch
+    else if (kind == PlantKind.spruce) smoothStep(100, 160, at.height)           // above
+    else smoothStep(160, 100, at.height),                                        // below
+  tallAt = (kind, x, z, at) => 1.1 - 0.5 * smoothStep(150, 250, at.height))
+woods.look = WoodsLook.belts(foot = 0, top = 285, water = 0)   // by one word: birches by the water, oaks below, pines on steep slopes, spruces above, low ones at the edge
+```
+- No trunk moves by either, nor by other shares of trees: kinds make up for each other, and only where each has 0 stands none. Borders are as soft as your function. The ground beyond the end, litter and the dark under crowns go by the kinds of the place, within 48 m.
+- Both are asked by several threads at once, some times for each tree, and have to be quick and without garbage. Two looks with two functions are two woods, so make a look once and not in each frame. Low trees stand as far apart as tall ones.
+
+- Where trees stand is the `cover` of the land, which kinds and how close is the look: `oak`, `birch`, `spruce`, `pine`, `dead`, `bush` of `PlantKind`, or yours, `PlantKind.oak.copy(name = "red oak", leafColor = …)`. Kinds keep together, by default those with needles higher up; what is lower than
   4 m stands at the edges. A kind is grown once, some seconds of a core, and then found in the cache.
-- **`near` is for any thread, without garbage and without a card**, and tells of trees that are not drawn yet or never will be: the same seed is the same wood. A new place costs a tenth of a millisecond.
-- Far plants are pictures from all around, with light and shadow of their own; from a fifth of `end` on small ones are left out, bushes end at a seventh of it. **Rays** see leaves without wind, and far plants as two crossed pictures.
+- **`near` is for any thread, without garbage and without a card**, and tells of trees that are not drawn yet or never will be: the same land and look are the same wood, in a `WoodsPlan` on a server too. A new place costs a tenth of a millisecond.
+- Far plants are pictures from all around, with light and shadow of their own; from a fifth of `end` on small ones are left out, bushes end at a seventh of it; beyond `end` the ground has the colour of their crowns. **Rays** see leaves without wind, and far plants as two crossed pictures.
 - A plant from a file: `app.load(file, Scatter(…)(…)(…))`.
 
 ## 7. Water
@@ -200,7 +224,46 @@ Look at it by `sbt "landscape/run plain"`. The rest of 16.7 ms is for what is yo
 ## 9. What to know
 - **Cells are 0.5 m to 40 m from the eye**, twice as large each time the distance doubles, to 10 km: a rut is there near the eye and only painted far off. What is finer than a cell is not drawn, but `height` has it: keep what a wheel should feel over a metre wide.
 - **One eye**: all follow one viewpoint. Two players in one picture need two of each.
-- **The ground or a wood is missing**: its `follow(view)` is not called, or `cover` is 0. **A thing hangs over it or sinks far away**: the drawn ground is coarser there; `heightAt` in a shader stands on what is drawn.
+- **The ground or a wood is missing**: its `follow(view)` is not called, or `cover` is 0. **A line or a step around a plot**: its mesh has other corners than `plot.border`. **A thing hangs over it or sinks far away**: the drawn ground is coarser there; `heightAt` in a shader stands on what is drawn.
 - **A wheel falls through a bridge**: it asks `height`, not `floor`, or its `y` is more than half a metre under the deck. **A bridge is not there to be seen**: neither a `Nature` nor `new Roads(app, ground)`.
 - Places are exact on the card within 100 km from zero; the land itself has no end.
 - `close()` takes any of them away before the app closes.
+
+## 10. A ground of your own in it
+A town, an airfield, a quarry, a race track of a file, a house with a cellar: a **`Plot`** is a piece of the land that you draw. Inside of it the ground is not drawn and nothing grows; a road may run in.
+```scala
+val apron = Plot.rectangle(-60, 200, 60, 320)                                                // as high as the land is there
+val quarry = new Plot(outline, height = (x, z) => 20 - 0.3 * Math.max(0, 80 - Math.hypot(x - 300, z)))   // of a height of its own, for all who ask
+val site = hills.withPlots(apron, quarry)
+```
+```scala signatures
+new Plot(outline: Array[Pga3dPoint], holes: ArraySeq[Array[Pga3dPoint]] = ArraySeq.empty, height: ((Double, Double) => Double) | Null = null, step: Double = 1)   // holes: land again, as in a race track
+Plot.rectangle(x, z, toX, toZ, height = null, step = 1): Plot
+plot.border: ArraySeq[Array[Pga3dPoint]]        // the corners of your mesh along it: x and z, `step` metres apart at most
+plot.fromBorder(x, z, within = Double.PositiveInfinity): Double   // metres, below zero inside; with `within` quick for a border of any length
+land.heightAround(x, z): Double                 // as if there were no plot
+```
+- **Your mesh begins at `land.heightAround` in each corner of `plot.border`**, straight between them, and has a side that goes 0.5 m down. Then nothing is seen between it and the land, from 2 m to 5 km. With other corners there is a step as high as the two chords are apart, some centimetres at 5 m. Kerbs and walls stand on that as you like.
+- `step` is to be that of your cells. With cells coarser than 5 m or on sharp hills take the heights inside a bit from the land, or a wheel by `land.height` is not where your mesh is.
+- `land.height`, `surface`, `floor`, `at` and `hit` give the `height` of the plot inside of it, the land's without one. Give it the same function that your mesh is made of. `at` says `fromPlot`, metres to the border up to 12, for things that you scatter.
+- **A long road of your own** is one plot with one hole: its outer side is the `outline`, the inner one stands in `holes`. 8 km of it are asked about as quickly as a town, and hairpins are seen without a break from 5 km.
+- **Meshes that touch are of one plot.** The land's look is asked for up to the border of each.
+- Until your mesh is loaded there is a hole. The sea lies over a plot that is lower than it.
+
+**A soft border**: a material of yours has the look of the land at a place, and goes over from it to its own. `at.uv.x` is here metres from the border, baked into the mesh by `fromBorder`:
+```scala
+final case class YardOwn(ground: GpuAddress[GroundPaint], pad: Pad[8] = Pad()) derives GpuStruct
+
+val yard: MaterialType[YardOwn] = MaterialType("yard", """
+  Surface surface(SurfacePoint at, MaterialRow row, YardOwn own) {
+    Surface land = groundSurface(at, row, own.ground.at[0]);
+    return groundMixed(land, standardSurface(at, row), smoothstep(0.0, 6.0, at.uv.x));
+  }""", surfaceUses = ArraySeq(NatureGlsl.paint))((_, _) => YardOwn(GpuAddress(0)))
+```
+```scala
+app.scene.change(model.parameters("yard", yard), YardOwn(ground.paint))   // once, `nature.ground`
+```
+- It works on any mesh, a lawn or a verge far inside too: `groundSurface` goes by x and z alone, so kind, colour and slope are those that the land would have there, whatever the mesh is. It costs what the ground does, on every pixel of that material; it is not in a branch, for it needs derivatives.
+- Grass ends at the border, at its full height within 20 cm.
+
+**The price** on a strong card, 2560 × 1440, a plot of 500 m and one of 250 m with their streets, houses and soft borders: 0.1 ms more than the land alone where all of them are seen from above, 0.1 ms less from the ground, for what is left out is not painted. A land without a plot costs what it did.

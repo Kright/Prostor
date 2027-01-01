@@ -23,16 +23,16 @@ import scala.collection.mutable.ArrayBuffer
  * @param tell     hears once that the memory is short, with the name of the limit
  * @param readers  of files
  * @param maxImageBytes of one model, as of [[ImportSettings]] */
-final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCache | Null, executor: Executor, isAtOnce: Boolean = false, tell: String => Unit = System.err.println(_),
+final class WorldStreamer(private[loading] val scene: Scene, val limits: SceneLimits, cache: ModelCache | Null, executor: Executor, private[loading] val isAtOnce: Boolean = false, tell: String => Unit = System.err.println(_),
                           private[loading] val readers: ModelReaders = new ModelReaders(), maxImageBytes: Long = ImportSettings.defaultImageBytes)
                          (using VulkanDevice) extends AutoCloseable {
-  /** how fine a part has to be */
+  /** how fine a part has to be that has no rule of its own */
   var rule: StreamRule = new GrainByPixels()
   /** Things come for the nearest place that `Viewpoint.forecast` leads to in this time. */
   var secondsAhead = 2.0
-  /** Of the loop, in each frame. What does not fit waits for the next frame, but one thing goes on in any case, however long it takes. */
+  /** Of the loop, in each frame; more while a [[CellWorld]] in it asks for more. What does not fit waits for the next frame, but one thing goes on in any case, however long it takes. */
   var mostSeconds = 0.0005
-  /** models that are read at once */
+  /** models that are read at once; more while a [[CellWorld]] in it asks for more */
   var mostTasks = 4
 
   private val parts = mutable.LinkedHashSet[StreamedPart]()
@@ -40,6 +40,10 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
   /** of the parts, each once */
   private val things = mutable.LinkedHashSet[StreamedThing]()
   private var areListsOld = true
+  private val cellWorlds = ArrayBuffer[CellWorld]()
+  private val followers = ArrayBuffer[() => Unit]()
+  /** of these: parts that have come since they were told so */
+  private val cameToCells = ArrayBuffer[StreamedPart]()
 
   private val planner = new WorldPlanner(scene, limits)
   private var planning: BackgroundWork[Unit] | Null = null
@@ -61,6 +65,7 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
   private val cameNow, wentNow = ArrayBuffer[StreamedPart]()
   private var cameList, wentList: ArraySeq[StreamedPart] = ArraySeq.empty
   private var factor = 1.0
+  private var needOfRest = SceneNeed.zero
   private var missingCount = 0
   /** by the last plan, of nearly this place */
   private var isPlanSettled = false
@@ -70,14 +75,20 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
   private var isShortTold = false
   private var isClosed = false
 
-  /** It comes when it is wanted. A box that is empty is refused. */
-  def add(part: WorldPart): StreamedPart = {
+  /** It comes when it is wanted. A box that is empty is refused.
+   *
+   * @param rule its own, in place of that of the world */
+  def add(part: WorldPart, rule: StreamRule | Null = null): StreamedPart = add(part, rule, owner = null)
+
+  /** @param owner by whom it is always wanted */
+  private[loading] def add(part: WorldPart, rule: StreamRule | Null, owner: CellOwner | Null): StreamedPart = {
     requireOpen()
-    val added = new StreamedPart(part, part.stands.map(thingOf), this)
+    val added = new StreamedPart(part, part.stands.map(thingOf), rule, owner, this)
     for (thing <- added.things.distinct) {
       thing.userCount += 1
       things += thing
     }
+    if (owner != null) for (i <- part.stands.indices) added.things(i).isOfCells = owner.world.isOwn(part.stands(i), owner.group)
     parts += added
     areListsOld = true
     touch()
@@ -96,14 +107,21 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
   /** How many parts are wanted and have nothing in the scene yet: holes in the world. */
   def missing: Int = missingCount
 
-  /** Nothing more is to come: all that is wanted is there, as fine as it is wanted or as it can be, and what was on its way for parts that were
+  /** Nothing more is to come: all that is wanted is there, squares of a [[CellWorld]] too, as fine as it is wanted or as it can be, and what was on its way for parts that were
    * closed meanwhile has ended and is gone. For a loading screen, before a race or after a jump. */
-  def isSettled: Boolean = isAllThere
+  def isSettled: Boolean = isAllThere && {
+    var i = 0
+    while (i < cellWorlds.length && cellWorlds(i).isDone) i += 1
+    i == cellWorlds.length
+  }
+
+  /** [[isSettled]] but for squares that are not parts yet */
+  private[loading] def arePartsSettled: Boolean = isAllThere
 
   /** By how much farther all is than it is for its fineness, for the limits are too small for what is wanted; 1 when all is well. */
   def coarser: Double = factor
 
-  /** `take` gets what cannot be read or made, in place of who calls [[follow]]. The rest of the part stands, and [[StreamedPart.remake]] tries again. */
+  /** `take` gets what cannot be read or made, in place of who calls [[follow]], but for parts that have a taker of their own. The rest of the part stands, and [[StreamedPart.remake]] tries again. */
   def onFailure(take: (StreamedPart, ModelException) => Unit): this.type = {
     onFailed = take
     this
@@ -114,24 +132,95 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
    * @throws ModelException for a file that cannot be read, one a call, unless [[onFailure]] takes it */
   def follow(viewpoint: Viewpoint): Unit = {
     requireOpen()
+    var goesOn = turn(viewpoint)
+    while (isAtOnce && goesOn && !isSettled) goesOn = turn(viewpoint)
+    cameList = WorldStreamer.taken(cameNow, cameList)
+    wentList = WorldStreamer.taken(wentNow, wentList)
+    if (trims != null && files.nonEmpty) trims.update(isQuiet = isSettled)
+    var i = 0
+    while (i < cellWorlds.length) {
+      cellWorlds(i).endFrame()
+      i += 1
+    }
+    i = 0
+    while (i < followers.length) {
+      followers(i)()
+      i += 1
+    }
+    tellFailures()
+    i = 0
+    while (i < cellWorlds.length) {
+      cellWorlds(i).tellFailures()
+      i += 1
+    }
+  }
+
+  /** `take` is called at the end of each [[follow]], whoever calls it, with [[arrived]] and [[left]] of it: for a brick that keeps up with what it has put into the world of a program, where others follow too.
+   *
+   * @return closed, it is called no more */
+  def onFollow(take: () => Unit): AutoCloseable = {
+    requireOpen()
+    followers += take
+    () => followers -= take
+  }
+
+  /** @return whether the parts wait for nothing: memory that was given back is free a frame later, and no turn before that brings more */
+  private def turn(viewpoint: Viewpoint): Boolean = {
+    var i = 0
+    while (i < cellWorlds.length) {
+      cellWorlds(i).begin(viewpoint)
+      i += 1
+    }
+    stream(viewpoint)
+    val waitsForNothing = isAllThere
+    giveToCells()
+    i = 0
+    while (i < cellWorlds.length) {
+      cellWorlds(i).end()
+      i += 1
+    }
+    waitsForNothing
+  }
+
+  private def stream(viewpoint: Viewpoint): Unit = {
     framesSincePlan += 1
     endTasks()
     takePlan()
-    val untilNs = System.nanoTime() + (mostSeconds * 1e9).toLong
+    val untilNs = System.nanoTime() + (secondsOfFrame * 1e9).toLong
     if (step()) while (System.nanoTime() < untilNs && step()) ()
     beginTasks()
     beginPlan(viewpoint)
     if (isAtOnce) settle(viewpoint)
     // the planner does not know of things whose parts were closed
     isAllThere = isPlanSettled && !isTouched && tasks.isEmpty && !isAway(viewpoint, WorldStreamer.metresOfJump)
-    cameList = WorldStreamer.taken(cameNow, cameList)
-    wentList = WorldStreamer.taken(wentNow, wentList)
-    if (trims != null && files.nonEmpty) trims.update(isQuiet = isSettled)
-    tellFailures()
+  }
+
+  /** what has failed first, for of that something else may be made */
+  private def giveToCells(): Unit = {
+    var i = 0
+    while (i < failed.size) {
+      val thing = failed.poll().nn
+      // what several parts have is told once, of the first of them
+      val part = if (thing.isOfCells) parts.find(_.things.contains(thing)).orNull else null
+      val (owner, why) = (if (part == null) null else part.owner, thing.failure)
+      if (owner != null && why != null) owner.world.fail(owner.group, why) else {
+        failed.add(thing)
+        i += 1
+      }
+    }
+    if (cameToCells.nonEmpty) {
+      val came = ArraySeq.from(cameToCells)
+      cameToCells.clear()
+      for (part <- came) {
+        val owner = part.owner
+        if (owner != null && part.isStanding) owner.world.take(owner.group)
+      }
+    }
   }
 
   /** Waits for what is being read; all that it has brought leaves the scene. */
   override def close(): Unit = if (!isClosed) {
+    for (cells <- cellWorlds.to(ArraySeq)) cells.close()
     isClosed = true
     val plan = planning
     if (plan != null) {
@@ -158,13 +247,49 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
     isAllThere = false
   }
 
+  private[loading] def secondsOfFrame: Double = {
+    var most = mostSeconds
+    var i = 0
+    while (i < cellWorlds.length) {
+      most = Math.max(most, cellWorlds(i).mostSeconds)
+      i += 1
+    }
+    most
+  }
+
+  private[loading] def join(cells: CellWorld): Unit = {
+    requireOpen()
+    cellWorlds += cells
+  }
+
+  private[loading] def leave(cells: CellWorld): Unit = cellWorlds -= cells
+
+  /** what all wants that is not of a [[CellWorld]] alone, and is of the scene, by the last plan */
+  private[loading] def needOfOthers: SceneNeed = needOfRest
+
+  /** of a part that stands, for itself and not for others that have the same files */
+  private[loading] def needOf(part: StreamedPart): SceneNeed = {
+    var sum = SceneNeed.zero
+    for (i <- part.things.indices) {
+      val thing = part.things(i)
+      val held = thing.held
+      val size = if (held == null || !thing.isShown) null else held.sizeAt(GrainStep.grainOf(thing.shownStep))
+      if (size != null) {
+        val objects = size.objects.toLong * part.part.stands(i).places.size
+        sum += (if (thing.isOfCells) SceneNeed(size.geometry, size.inScene.imageBytes, objects, size.materials) else SceneNeed.zero.copy(objects = objects.toDouble))
+      }
+    }
+    sum
+  }
+
   private[loading] def remove(part: StreamedPart): Unit = if (!isClosed && parts.remove(part)) {
     if (part.isStanding) takeOut(part)
     for (thing <- part.things.distinct) {
       thing.userCount -= 1
       if (thing.userCount == 0) {
         things -= thing
-        files.filterInPlace((_, known) => known ne thing)
+        val source = thing.source
+        if (source != null) files -= source
         if (!thing.isBusy) closeModels(thing)
       }
     }
@@ -242,6 +367,7 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
       nextGo = 0
       nextClose = 0
       factor = planner.coarser
+      needOfRest = planner.rest
       missingCount = planner.missing
       isPlanSettled = planner.isSettled
       if (planner.yieldWhenStuck()) {
@@ -321,7 +447,12 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
       if (before != null) scene.remove(before)
       part.standing(i) = nodeOf(part, i)
     }
+    came(part)
+  }
+
+  private def came(part: StreamedPart): Unit = {
     if (!cameNow.contains(part)) cameNow += part
+    if (part.owner != null && !cameToCells.contains(part)) cameToCells += part
   }
 
   private def stand(part: StreamedPart): Unit = {
@@ -333,7 +464,7 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
     }
     part.isStanding = true
     missingCount -= 1
-    cameNow += part
+    came(part)
     touch()
   }
 
@@ -365,7 +496,8 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
   }
 
   private def beginTasks(): Unit = if (planning == null && !isPlanTaken) {
-    while (nextLoad < planner.loads.length && tasks.length < mostTasks) {
+    val most = cellWorlds.foldLeft(mostTasks)((most, cells) => Math.max(most, cells.mostTasks))
+    while (nextLoad < planner.loads.length && tasks.length < most) {
       val load = planner.loads(nextLoad)
       nextLoad += 1
       val thing = load.thing
@@ -375,8 +507,13 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
         val task = new StreamTask(thing, load.step, load.wanted, isAnew = thing.isStale, scene, limits)
         thing.isStale = false
         tasks += task
-        run(task.work)
+        execute(task.work)
       }
+    }
+    // side by side, and all of them before anything else looks at the scene
+    if (isAtOnce) for (task <- tasks) {
+      task.work.run()
+      task.work.awaitEnd()
     }
   }
 
@@ -401,7 +538,7 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
     framesSincePlan = 0
     val plan = new BackgroundWork[Unit](() => planner.run())
     planning = plan
-    run(plan)
+    if (isAtOnce) plan.run() else execute(plan)
   }
 
   /** what is read and not shown yet too: it is nobody else's */
@@ -428,9 +565,7 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
     isFar(planner.from, ahead = 0) || isFar(planner.to, secondsAhead)
   }
 
-  private def run(work: BackgroundWork[?]): Unit = try {
-    if (isAtOnce) work.run() else executor.execute(work)
-  } catch {
+  private[loading] def execute(work: BackgroundWork[?]): Unit = try executor.execute(work) catch {
     case e: RejectedExecutionException => work.refuse(e)
   }
 
@@ -454,8 +589,11 @@ final class WorldStreamer(scene: Scene, val limits: SceneLimits, cache: ModelCac
     val part = parts.find(_.things.contains(thing)).orNull
     val why = thing.failure
     if (part != null && why != null) {
-      val take = onFailed
-      if (take == null) throw why else take(part, why)
+      val (ofPart, ofAll, owner) = (part.onFailed, onFailed, part.owner)
+      if (ofPart != null) ofPart(why)
+      else if (owner != null && owner.world.takesFailures) owner.world.fail(owner.group, why)
+      else if (ofAll != null) ofAll(part, why)
+      else throw why
     }
   }
 }
@@ -471,9 +609,9 @@ object WorldStreamer {
   given CanEqual[WorldStreamer | Null, Null] = CanEqual.derived
 
   /** what has gathered, as a list; the same empty one while there is nothing */
-  private def taken(from: ArrayBuffer[StreamedPart], before: ArraySeq[StreamedPart]): ArraySeq[StreamedPart] =
-    if (from.isEmpty) (if (before.isEmpty) before else ArraySeq.empty) else {
-      val list = ArraySeq.from(from)
+  private[loading] def taken[T](from: ArrayBuffer[T], before: ArraySeq[T]): ArraySeq[T] =
+    if (from.isEmpty) (if (before.isEmpty) before else ArraySeq.untagged.empty) else {
+      val list = ArraySeq.untagged.from(from)
       from.clear()
       list
     }

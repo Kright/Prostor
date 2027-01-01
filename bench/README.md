@@ -33,7 +33,7 @@ pictures and tables are in `target/bench`. `tools/whole-run` compares the pictur
 - **On three displays 1 to 2 % of the GPU may be of the place in memory**, not of the change: `town-three` was 1.6 % dearer than a commit, in clearing, colour and resolve, and that commit 1.5 % dearer than it when the two were turned round.
   So before believing such a change ask from the other side: `--against` the new commit in a worktree of the old one.
 - The clock of the GPU stands beside each number: numbers at different clocks are not compared, turns are.
-- What no scene draws is not seen.
+- What no scene draws is not seen. Of a town `harbour-far`, `harbour-street` and `harbour-night` show a region out of lists; real ones, out of maps, have `tools/city-pictures`.
 - **`--meshlets`**: `times` tells what pieces change of a frame, and the triangles of both. `pictures` is `FAILED` if leaving pieces out changes a bit, or nothing is left out, and `CHANGED` by what cutting does: triangles in another order.
   The scenes, `street-meshlets`, are drawn only by their names, and so compared with a commit as any other.
 
@@ -49,7 +49,7 @@ private val alley = new BenchScene("alley", "what only this scene shows")((app, 
 ```
 
 It is drawn 8 frames, 1/60 s each, all loaded in the first. What moves does so by `app.time` or `app.frameNumber`, never by a clock. `isTimed` if its passes are not
-timed by another; it then runs on for thousands of frames and has to stay alike. A commit that has not the scene yet makes it `new`: look at its picture once.
+timed by another; it then runs on for thousands of frames and has to stay alike. A world that comes and goes, a `Scenery` too, needs `sceneLimits`, fixed ones. A commit that has not the scene yet makes it `new`: look at its picture once.
 
 ## A large world
 `tools/bench world`, with `drive`, `flight` or `jump`, goes through 6 GB of 432 tiles on three displays and leaves 1 if a frame stood over twice the median, a tile was late, a file was not loaded, or the memory went over

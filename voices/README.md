@@ -22,9 +22,11 @@ car.follow(pose)
 ```scala signatures
 new CarSources(world, engineSound = EngineSound.four, tyreSound = TyreSound(), gearSound = GearSound.road, …)            // …: where bonnet, exhaust, gearbox, floor and wheels are, pipeSides, a seed, three buses
 car.engine: EngineVoice; car.tyres: ArraySeq[TyreVoice]; car.tyre: TyreSound; car.gears: GearVoice; car.pipe: Directivity
-car.follow(pose, isCarried = false, echoDb = 0): Unit; car.stop(): Unit
+car.follow(pose, isCarried = false, tyreEchoDb = 0): Unit; car.stop(): Unit
 ```
-- **Who rides in the car, or looks from a camera that goes with it**, says `car.follow(pose, isCarried = true)`: else each turn of the camera bends the tone of the engine. From the seat of an open car also `echoDb = 6`: walls get it louder than its seat, and a street and a tunnel answer it.
+- **Who rides in the car, or looks from a camera that goes with it**, says `car.follow(pose, isCarried = true)`: else each turn of the camera bends the tone of the engine.
+- **In the seat of an open car the tyres are some 16 dB softer than outside**, for its sills are between, and walls hear them from outside: turn the bus of the tyres down, `tyres.gain = SoundLevel.gain(-16)`, and say `car.follow(pose, isCarried = true, tyreEchoDb = 16)`. So a street, a fence and a tunnel answer. The engine wants nothing: what its body hides, its intake and the floor make good.
+- **How loud**: as a real car outside of it. The tyres, 82 dB(A) at 7.5 m and 100 km/h, are those of [CNOSSOS-EU](https://eur-lex.europa.eu/eli/dir_del/2021/1226/oj), the noise maps of the EU; the engine under full throttle, 71 at 50 km/h, is at the limits of [UN R51](https://unece.org/transport/vehicle-regulations) for a sports car. For the squeal no measurement was found. The wind: 5.
 - **The exhaust is loud behind the car**: ahead of it its highs are softer by up to 10 dB, its lows as loud. `car.pipe = Directivity(lowDb = -3, highDb = -15)` for more, `Directivity.none` for as loud on all sides.
 - **Two cars of one sound want two seeds**, `seed = 1`, `seed = 2`, or side by side they are one.
 - All that a voice is told may be anything: what is out of its range, and `NaN`, is taken for the nearest that can be.
@@ -99,7 +101,7 @@ car.gears.sound = short
 
 ## 5. The wind, a propeller, any voice on a body
 ```scala
-val wind = new WindVoice(WindSound(levelDb = 75, from = 20, at = 40))
+val wind = new WindVoice(WindSound())
 val ears = new VoiceSources(sound, wind, WindVoice.places(), hasEcho = false)
 ```
 ```scala
@@ -111,7 +113,9 @@ new VoiceSources(world, voice, places, bus = null, radius = 0.3, reach = 900, ha
 new PropellerVoice(first = PropellerSound(), seed = 0); propeller.rpm = 0.0; propeller.load = 0.0; propeller.aside = 1.0
 VoicePlace(output: Int, at: Pga3dPoint, levelDb: Double, directivity = Directivity.none, ahead = Pga3dVector(0, 0, 1))
 ```
-- `WindSound`: silent up to `from`, `levelDb` at `at`, m/s. In a closed cabin `silencer = 600`, and a `LowPass` on the buses of all that is outside of it.
+- `WindSound()` is that of an open car with its side windows down, by [measurements](https://www.ingenieur.de/fachmedien/laermbekaempfung/maschinenlaerm/gehoerbelastungen-beim-cabrio-fahren/): with `WindVoice.places()` 72, 85 and 93 dB(A) in the seat at 50, 100 and 150 km/h. From 100 km/h on it drowns an engine that does not pull.
+  **It is a rumble**: by the bare pressure 15 dB more, 100 dB at 100 km/h, so leave room for it, `fullScaleDb` of 112 or a slow [`Compressor`](../sound/README.md#5-buses-effects-what-a-player-sets).
+- **Less of it**: `gain` of its bus or `levelDb`, which is meant at `at`, m/s; `from` is a speed up to which it is silent. Side windows up take 5 dB; in a closed cabin `silencer = 600`, and a `LowPass` on the buses of all that is outside of it.
 - `PropellerSound`: strengths of the blades, `radius` in metres. `rpm` is its own, behind its gears; `aside` is 1 for who sees it from its side and 0 from ahead.
 - **To replace one part and keep the others** is to make the others alone: your recorded engine as a `SoundSource`, four `TyreVoice`s and a wind in `VoiceSources`. `CarSources` is no more than that, for an ordinary car. `mine.places(bonnet, exhaustEnd)` are the places of an engine; any `SoundVoice` of yours goes into `VoiceSources` too.
 
@@ -129,7 +133,7 @@ for (number <- mine.numbers) println(s"${number.name} is ${number.value}")
 A name that is not there and a number that cannot be are an `IllegalArgumentException` that says what can. **How many cylinders, rings and gears there are is not among the numbers**: a text of a six is for a six.
 
 ## 7. What it costs, what goes wrong
-- Of a core of a desktop, at 48 kHz, whatever its revolutions: an engine 0.8 % with four cylinders, 1 with eight, its exhaust alone 0.4; a tyre 0.55; gears 0.35, and nothing while they are silent; the wind 0.2; a propeller 0.15. **An ordinary car is 3.4 %.** One that is not heard, by its distance or as the quietest of too many, costs nothing.
+- Of a core of a desktop, at 48 kHz, whatever its revolutions: an engine 0.8 % with four cylinders, 1 with eight, its exhaust alone 0.4; a tyre 0.55; gears 0.35, and nothing while they are silent; the wind 0.25; a propeller 0.2. **An ordinary car is 3.4 %.** One that is not heard, by its distance or as the quietest of too many, costs nothing.
   Cheaper: `DuctSound.none`, `BlockSound.none` and `BodySound.none` for cars of others, and one `TyreVoice` for all of their wheels.
 - No voice leaves garbage while it plays. **A value of an engine that was not there before is measured, 2 to 3 ms of the loop**, up to 60 the very first time: keep those you know in `val`s, and a `new EngineVoice(value)` before the drive has measured it.
 - **It is an organ**: strengths all alike, no `unevenness`, no `noise`. **It hisses**: a `silencer` too high. **It whines at one tone as it speeds up**: a ring under 0.3 octaves wide.

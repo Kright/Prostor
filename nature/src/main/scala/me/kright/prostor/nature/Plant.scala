@@ -6,7 +6,7 @@ import me.kright.gametools.pga3d.Pga3dPoint
  *
  * @param place of its foot
  * @param yaw   radians
- * @param scale of its kind, 0.7 to 1.3 */
+ * @param scale of its kind: 0.7 to 1.3, times the `tallAt` of the look */
 final class Plant(val kind: PlantKind, val place: Pga3dPoint, val yaw: Double, val scale: Double) {
   def height: Double = kind.height * scale
 

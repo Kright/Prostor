@@ -67,7 +67,7 @@ class VoicesReadmeSuite extends AnyFunSuite {
 
     val sound = new SoundWorld
     val (airspeed, head) = (40.0, Pga3dMotor.id)
-    val wind = new WindVoice(WindSound(levelDb = 75, from = 20, at = 40))
+    val wind = new WindVoice(WindSound())
     val ears = new VoiceSources(sound, wind, WindVoice.places(), hasEcho = false)
     val heard = SoundRecording.of(sound, frames = 60, dt = 1.0 / 60) { (_, dt) =>
       wind.speed = airspeed

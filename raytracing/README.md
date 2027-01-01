@@ -73,6 +73,7 @@ It is by pixels, some 1.4 to 2 ns each, and 0.15 ms for the structure: a wet roa
 - Mark what is polished: rougher than 0.4 the sky is shown, for a ray is sharp and a dull surface is not.
 - **A ray sees the standard `Material` that stands beside a `MaterialType` of yours, not its GLSL**: give it colour, maps and roughness that are near, for a detail that only your GLSL lays over it the mean of its colour in `baseColor`.
   A red that only the GLSL knows is white in every reflection by rays, in a small mirror too, and red in the same mirror when it is large enough for its camera. `notes` of the model tell of a material whose slot has a map of colour while it has a grey `baseColor` and no `baseColorMap`.
+- **For what your GLSL moves, a mesh that rays alone meet**: `scene.seenIn(live.node, ViewKind.Ray)` with `RayStandIn.material(name)`, its vertices written by `RayStandIn.write(surface, colors, vertex, color, up, sky)`, `up` being the metres to the thing it lies under. The ground of `prostor-nature` has one.
 - A `LiveMesh` and a mesh with bones are met where they are now, for a refit each frame they change, all of them, not by a budget. **To leave one out**: `scene.seenIn(node, …)` without `ViewKind.Ray`.
 - Far lamps as points are in no reflection; the highlights of the sun and lamps on paint are as without rays.
 - A pane mirrors from outside only: from the cabin it has no rays.

@@ -24,7 +24,7 @@ private[loading] final class StreamTask(val thing: StreamedThing, val step: Int,
     val model = thing.open()
     try {
       val coarsest = model.sizeAt(GrainStep.grainOf(GrainStep.coarsest))
-      if (coarsest != null) requirePossible(SceneSize(coarsest.geometry, coarsest.images.map(_.bytes).sum))
+      if (coarsest != null) requirePossible(coarsest.inScene)
       // until it was opened nobody knew what it takes
       if (model.costOf(GrainStep.grainOf(step)).comes.isWithin(WorldPlanner.leftOf(scene, limits))) prepare(model) else StreamTask.Result(model, isPrepared = false, isRefused = false)
     } catch {

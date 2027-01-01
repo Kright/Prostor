@@ -1,7 +1,6 @@
 package me.kright.prostor.examples.drift
 
-import me.kright.prostor.engine.FrameInput
-import me.kright.prostor.examples.sounds.Gamepad
+import me.kright.prostor.engine.{FrameInput, Gamepad}
 import org.lwjgl.glfw.GLFW.*
 
 import scala.collection.immutable.ArraySeq

@@ -593,6 +593,8 @@ prepared, an `occlusionMap` left over and a `normalScale` beside a normal map ar
   Kaplanyan 2021). Bumps of 5 pixels, roughness 0.15, moved by parts of a pixel: a pixel is off its mean by 0.23 of the picture's, without it by 3.24. The price is a
   highlight spread wide: a bumpy mesh has 0.27 to 1.0 of its brightness where it mirrors the sun or nearly so, the least at bumps of 1 pixel, and up to 1.4 farther
   aside. A normal map under a pixel is 1.5 as bright as from near, without the roughness of its mips 38 to 76.
+- **A lamp that shines along a surface with relief**, `Surface.evenNormal` and `normalInLight` of `brdf`: relief has black specks wherever it leans more than a lamp stands high, and headlamps 0.6 m up stand 3° high 11 m ahead. Shadows have no part in it: it was the same
+  without them, with ten times their bias, and with a ground that casts none. Under a sine of 0.7 the normal goes over into the even one. Of the turf before the car 28 % was black, by 0.5 still 1 %, by 0.7 none, and on the screen its mean is within 4 % of that without relief. The sun keeps the whole relief: the sky lights what it leaves.
 - **A normal map under a `Material.uv` that rotates or mirrors**: tangents follow the uv of the mesh, so the shader turns the x and y it has read back,
   by the directions alone: a texture repeated three times is as steep as before.
 - **Changing**: `town.material("paint")` is a `SceneMaterial`, and `scene.change(paint, paint.value.copy(roughness = 0.1))` sends its row; if that moves it to another

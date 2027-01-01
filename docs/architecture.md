@@ -1,7 +1,7 @@
 # Architecture
 
 The design the code follows: when the two differ, one of them is a bug. Why it is so:
-`decisions.md`. The editor: `editor.md`; large worlds, and what of them is built: `worlds.md`, 9; what sound has not yet: `sound.md`; what of a land is not built: `nature.md`.
+`decisions.md`. The editor: `editor.md`; large worlds, and what of them is built: `worlds.md`, 9.
 
 ## What must come out
 
@@ -21,10 +21,13 @@ sbt, `me.kright` % `prostor-<name>`, packages `me.kright.prostor.<name>` (`impor
 | `prostor-remote` | optional: an agent asks a running program what it draws and why, by MCP over localhost | `engine` |
 | `prostor-acoustics` | optional: a head for `prostor-sound`, so that headphones tell ahead from behind and above from below, and walls that hide sounds and echo, by Steam Audio. No Vulkan, no scene | `sound`, `model`, `natives`, `acoustics-natives-linux`, `acoustics-natives-windows` |
 | `prostor-acoustics-natives-linux`, `prostor-acoustics-natives-windows` | our build of Steam Audio, a file each and no code, as that of libktx | nothing |
+| `prostor-scenery` | experimental: draws any region, streets, houses, trees, traffic and lamps at night, and the land around it | `engine`, `nature`, `region` |
+| `prostor-osm` | experimental: a real place of OpenStreetMap as a region. No Vulkan | `model`, `region`, JTS |
+| `prostor-region` | experimental: a piece of land with all that stands on it, as plain data. No Vulkan | `model`, JTS |
 | `prostor-nature` | optional: land as a function of a place, its ground drawn to the horizon, kinds of ground, roads, grass, woods, stones and water | `engine` |
 | `prostor-engine` | the short way for a game: windows, loop, time, input, displays, a run without a window, the scene, its lamps and shadows, a sky | all below but `tracks`, `sound`, `voices` and `stars` |
 | `prostor-monitors` | three monitors in a row: which of a desk they are, a window over them, how they stand before a player and what is seen through each; the panel to tell it. Without `engine` too | `view`, `glfw` |
-| `prostor-loading` | models and worlds that come into a scene beside a loop: a model as fine as is needed, a world larger than the memory | `scene`, `import`, `gltf` |
+| `prostor-loading` | models and worlds that come into a scene beside a loop: a model as fine as is needed, a world larger than the memory, a world made by a function around the eye | `scene`, `import`, `gltf` |
 | `prostor-scenefile` | what stands where: an immutable value and its file, a line of JSON a thing, with undo. No Vulkan | `model` |
 | `prostor-light` | shadows of the sun, lamps with shadows, far lamps, precise boxes | `scene` |
 | `prostor-scene` | retained scene: objects, materials, culling, LOD, mirrors; an opening for the light | `view`, `model` |
@@ -62,9 +65,11 @@ sbt, `me.kright` % `prostor-<name>`, packages `me.kright.prostor.<name>` (`impor
   (test cameras and scenes, suites with a device to inherit from). A module that stands on it takes `test->testkit`, or `testkit->testkit` for helpers of its own; nobody takes `test->test`,
   for then its compiler waits for all the suites below. No suite is run from `<module>/src/testkit`. `project/TestKitPlugin.scala` makes it.
 - **A program lies in a folder of `examples`**, a project of that name with its `src`, one main class and a `README.md` if there is much to say, so `sbt islands/run` starts it, and who copies the folder has all of it but what its line `dependsOn` names.
-  Parts of them are projects without a program: `town` is the one that `drift` goes through; `sounds` has what `drift` and `islands` share of their sound, the wind and the menu; `street` has houses, trees and lanterns that `bench` draws, and in its `testkit` what only `bench` and suites use, a car made in code and a street that repeats. Programs of a file or two are together in `small`, each with a command of its own, `sbt hello`. The editor is
+  Parts of them are projects without a program: `town` is the one that `drift` goes through; `sounds` has what `drift` and `islands` share of their sound and its rows in a menu; `street` has houses, trees and lanterns that `bench` draws, and in its `testkit` what only `bench` and suites use, a car made in code and a street that repeats. Programs of a file or two are together in `small`, each with a command of its own, `sbt hello`. The editor is
   there too; a program that gives it readers of its own formats takes it from a clone (`examples/editor/README.md`, 5). No module of the engine stands on one of them; `bench` does on those it draws. Their packages are those of the folders, `me.kright.prostor.examples.drift`, but for `small`, `me.kright.prostor.examples`, and the editor, `me.kright.prostor.editor`.
 - A theme becomes a module when somebody would take it alone or when it brings a dependency; otherwise it is a package. `engine` has `camera`, `handle` (what moves things by the mouse), `panel` and `layout` (what stands where) beside the app, its settings, input and clock in `engine` itself. Suites lie in the package of the module.
+- **`region`, `osm` and `scenery` are experimental modules**: published as the others, and their calls may still change. `region`, upon `model` and JTS, without Vulkan, is a piece of land with all that stands on it as plain data, out of lists of a program or of a map, and what follows from it: bodies of houses, the ground in pieces and its triangles, bridges, paint, who drives where. `osm`, upon `region`, reads a real place from OpenStreetMap: it alone reads tags of a map. `scenery`, upon `engine`, `nature` and `region`, draws any region, with the land around it; it knows no `osm`.
+  `examples/city` is a program upon them. `WorldCell` and `CellRange`, squares of the ground, are in `model`.
 - Weighed and left: `scene`, `light` and `vulkan` are large and have one role each; the small modules pay for themselves; shadows without a `Scene`.
 - **In the other modules what a program holds, gives to a call or gets from one lies in the package of the module itself.** The packages below it are themes of how it is made: `private[scene]` and the like, or, where a module
   beside reads them, as `raytracing` does the buffers of `scene`, named in its `DESIGN.md`.

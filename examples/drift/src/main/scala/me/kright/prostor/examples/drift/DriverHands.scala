@@ -1,7 +1,6 @@
 package me.kright.prostor.examples.drift
 
-import me.kright.prostor.engine.FrameInput
-import me.kright.prostor.examples.sounds.Gamepad
+import me.kright.prostor.engine.{FrameInput, Gamepad}
 import org.lwjgl.glfw.GLFW.GLFW_GAMEPAD_BUTTON_A
 
 /** The keys and a gamepad at one steering wheel: while both ask for something, whichever was moved last has it. */

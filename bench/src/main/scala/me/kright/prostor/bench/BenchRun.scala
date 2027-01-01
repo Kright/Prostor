@@ -20,11 +20,12 @@ final class BenchRun(val scene: BenchScene, models: BenchModels, card: String) e
     startWith = _.nearest(scene.settings),
     card = _.devices.find(_.name.contains(card)).orNull,
     types = scene.types,
+    sceneLimits = _ => scene.sceneLimits,
     hasRays = scene.hasRays,
     hasMeshlets = scene.hasMeshlets,
     shaders = scene.shaders,
     // an image prepared by another tree would hide what this one makes of it
-    cache = null)
+    cache = if (scene.sceneLimits == null) null else models.cache)
   private val look = try scene.open(app, ofScene) catch {
     case e: Throwable =>
       app.close()

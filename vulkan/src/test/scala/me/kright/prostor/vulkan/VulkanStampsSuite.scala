@@ -74,7 +74,7 @@ class VulkanStampsSuite extends VulkanDeviceSuite {
     assume(device.has(VulkanFeature.Timestamps))
     withScope { scope =>
       val buffer = scope(new VulkanBuffer[Int]("test/ints", 1024 * 1024))
-      val readbacks = Seq.tabulate(3 * VulkanStamps.rowsPerPool)(i => scope(new VulkanReadback(s"test/readback $i", 64 * 1024)))
+      val readbacks = Seq.tabulate(2 * VulkanStamps.stampsPerPool)(i => scope(new VulkanReadback(s"test/readback $i", 64 * 1024)))
       for (_ <- 0 until 3) {
         val record = done { list =>
           list.scope("outer") {
@@ -86,7 +86,7 @@ class VulkanStampsSuite extends VulkanDeviceSuite {
           }
           list.scope("after")(())
         }
-        assert(record.rowCount > 3 * VulkanStamps.rowsPerPool)
+        assert(record.rowCount > 2 * VulkanStamps.stampsPerPool)
         assert(rowsOf(record).forall(row => record.gpuNsOf(row) >= 0))
         assert(record.gpuNsOf(0) > 0)
         val resolution = device.physical.timestampPeriodNs.toDouble
@@ -100,7 +100,7 @@ class VulkanStampsSuite extends VulkanDeviceSuite {
 
   deviceTest("a list used again has the times of its new rows only") {
     assume(device.has(VulkanFeature.Timestamps))
-    val rows = 2 * VulkanStamps.rowsPerPool
+    val rows = VulkanStamps.stampsPerPool
     val list = device.queue.record("test/first")(list => for (_ <- 0 until rows) list.scope("row")(()))
     device.queue.submit(list).await()
     var again = device.queue.begin("test/again")

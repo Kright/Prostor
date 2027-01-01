@@ -4,7 +4,7 @@ import imgui.ImGui
 import me.kright.gametools.pga3d.Pga3dMotor
 import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.engine.*
-import me.kright.prostor.examples.sounds.{DemoSound, Gamepad}
+import me.kright.prostor.examples.sounds.DemoSound
 import me.kright.prostor.examples.town.Town
 import me.kright.prostor.sound.SoundWorld
 import me.kright.prostor.view.ClearNoon
@@ -19,12 +19,11 @@ class DriftMenuSuite extends ExampleTests {
       val app = use(new ProstorApp("test", 1280, 720, new HeadlessRun(600), inspector = true, environment = ClearNoon(), card = sameAs(card), cache = null))
       val sound = new DemoSound(new SoundWorld, use(new AcousticWorld(AcousticQuality.Light, Ears.Speakers)))
       val heard = new CarSound(sound.world, new Gearbox, Town.ground.surface)
-      val pad = new Gamepad
-      val menu = new DriftMenu(app, sound, heard, pad)
+      val menu = new DriftMenu(app, sound, heard)
 
       def frame(buttons: Int): Unit = {
         assert(app.nextFrame())
-        pad.hold(buttons, Map.empty)
+        app.input.pad.hold(buttons, Map.empty)
         menu.draw()
         app.draw(app.look(Pga3dMotor.id))
       }

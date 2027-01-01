@@ -12,9 +12,10 @@ import scala.collection.immutable.ArraySeq
  * @param water  height of the sea
  * @param cover  0 to 1 at x and z, how much of the ground crowns are to hide; roads, water, cliffs and heights stay free by themselves
  * @param limits where one kind of ground ends and another begins
- * @param roads  a later one is levelled to those before it and lies on top of them */
+ * @param roads  a later one is levelled to those before it and lies on top of them
+ * @param plots  pieces with a ground of their own, which lies over all of that */
 final class Land(val wild: (Double, Double) => Double, val water: Double = Double.NegativeInfinity, val cover: (Double, Double) => Double = Lands.groves(seed = 5),
-                 val limits: GroundLimits = GroundLimits(), roads: ArraySeq[Road] = ArraySeq.empty) {
+                 val limits: GroundLimits = GroundLimits(), roads: ArraySeq[Road] = ArraySeq.empty, val plots: ArraySeq[Plot] = ArraySeq.empty) {
   private val lines = new Array[RoadLine](roads.length)
   for (i <- roads.indices) lines(i) = new RoadLine(roads(i), (x, z) => heightOver(x, z, i), (x, z) => roadAt(x, z, i) >= 0, water)
 
@@ -25,14 +26,28 @@ final class Land(val wild: (Double, Double) => Double, val water: Double = Doubl
   val bridges: ArraySeq[RoadBridge] = roadLines.flatMap(line => line.spans.indices.map(i => new RoadBridge(line.road.bridges(i), line, this, line.spans(i)._1, line.spans(i)._2)))
 
   /** the same land with more of them */
-  def withRoads(more: Road*): Land = new Land(wild, water, cover, limits, roads ++ more)
+  def withRoads(more: Road*): Land = new Land(wild, water, cover, limits, roads ++ more, plots)
+
+  /** The same land that leaves the ground there to the program: nothing of it is drawn inside of them. */
+  def withPlots(more: Plot*): Land = new Land(wild, water, cover, limits, roads, plots ++ more)
 
   /** A line on it, which it is not changed by: for a fence over a meadow, a hedge, a pipe. As high as the land along it, evened by some metres; it goes over the roads. */
   def line(points: Array[Pga3dPoint], isClosed: Boolean = false): RoadLine =
     new RoadLine(Road.dirt(points, width = 0.1, isClosed = isClosed, bank = 1), height, (_, _) => false, Double.NegativeInfinity)
 
   /** of the ground: under a bridge that below it, [[floor]] is for who may be on one */
-  def height(x: Double, z: Double): Double = heightOver(x, z, lines.length)
+  def height(x: Double, z: Double): Double = {
+    var i = plots.length - 1
+    while (i >= 0) {
+      val ofPlot = plots(i).height
+      if (ofPlot != null && plots(i).fromBorder(x, z, within = 0) < 0) return ofPlot(x, z)
+      i -= 1
+    }
+    heightAround(x, z)
+  }
+
+  /** As if there were no [[Plot]]: at its border the ground of a program begins at this height. */
+  def heightAround(x: Double, z: Double): Double = heightOver(x, z, lines.length)
 
   /** Under somebody at `y`: the highest of the ground and the bridges that is not over `y + 0.5`. The half metre is for a wheel that has gone in. */
   def floor(x: Double, y: Double, z: Double): Double = {
@@ -48,6 +63,7 @@ final class Land(val wild: (Double, Double) => Double, val water: Double = Doubl
       val line = bridges(number).line
       line.surfaceAt(x, z, bridges(number).placeUnder(x, y, z, Land.step), to)
       to.cover = 0
+      to.fromPlot = Double.PositiveInfinity
       to.kind = if (line.road.isPaved) GroundKind.Asphalt else GroundKind.Dirt
     }
   }
@@ -109,7 +125,8 @@ final class Land(val wild: (Double, Double) => Double, val water: Double = Doubl
 
     val number = nearestRoad(x, z)
     to.fromRoad = if (number < 0) Double.PositiveInfinity else fromRoad(lines(number), x, z)
-    to.cover = limits.cover(cover(x, z), height, to.normalY, Math.min(to.fromRoad, fromBridge(x, z)), water)
+    to.fromPlot = fromPlot(x, z, within = GroundLimits.told)
+    to.cover = limits.cover(cover(x, z), height, to.normalY, Math.min(Math.min(to.fromRoad, fromBridge(x, z)), to.fromPlot), water)
     val beside = limits.kind(height, to.normalY, to.cover, water)
     to.kind = if (to.fromRoad > 0 || beside == GroundKind.Snow) beside else if (lines(number).road.isPaved) GroundKind.Asphalt else GroundKind.Dirt
   }
@@ -182,15 +199,26 @@ final class Land(val wild: (Double, Double) => Double, val water: Double = Doubl
     var least = Double.PositiveInfinity
     var i = 0
     while (i < bridges.length) {
-      least = Math.min(least, bridges(i).fromSide(x, z, within = 12))
+      least = Math.min(least, bridges(i).fromSide(x, z, within = GroundLimits.told))
       i += 1
     }
     least
   }
 
-  /** [[height]] for a picture whose cells are so many metres wide */
+  /** metres to the border of the nearest plot, as [[Plot.fromBorder]] */
+  private[nature] def fromPlot(x: Double, z: Double, within: Double): Double = {
+    var least = Double.PositiveInfinity
+    var i = 0
+    while (i < plots.length) {
+      least = Math.min(least, plots(i).fromBorder(x, z, within))
+      i += 1
+    }
+    least
+  }
+
+  /** [[heightAround]] for a picture whose cells are so many metres wide */
   private[nature] def drawnHeight(x: Double, z: Double, cell: Double): Double = {
-    var height = this.height(x, z)
+    var height = heightAround(x, z)
     var i = 0
     while (i < bridges.length) {
       height = bridges(i).heldUnder(x, z, height, cell)
@@ -257,5 +285,5 @@ object Land {
 
   /** The land of a grid, one of a file or of an editor. Beyond its edge it goes on level. */
   def of(hills: HeightMap, water: Double = Double.NegativeInfinity, cover: (Double, Double) => Double = Lands.groves(seed = 5), limits: GroundLimits = GroundLimits(),
-         roads: ArraySeq[Road] = ArraySeq.empty): Land = new Land(hills.height, water, cover, limits, roads)
+         roads: ArraySeq[Road] = ArraySeq.empty, plots: ArraySeq[Plot] = ArraySeq.empty): Land = new Land(hills.height, water, cover, limits, roads, plots)
 }

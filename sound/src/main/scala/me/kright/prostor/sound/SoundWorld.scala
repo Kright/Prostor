@@ -3,14 +3,11 @@ package me.kright.prostor.sound
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint}
 import me.kright.prostor.sound.mixing.*
 
-import scala.collection.immutable.ArraySeq
-import scala.collection.mutable.ArrayBuffer
-
 /** All that sounds in a game, for one head. It makes no sound by itself: a [[SoundDevice]] mixes it, or a [[SoundRecording]]. All calls are of one thread, that of the loop,
  * and what is set holds from the next [[next]] on. */
 final class SoundWorld {
   /** the last before the output, with a limiter behind it */
-  val master: SoundBus = new SoundBus("master", null, new ArrayBuffer[SoundBus])
+  val master: SoundBus = new SoundBus("master", null, new SoundBuses)
   /** of all that has a place and names no other */
   val outside: SoundBus = new SoundBus("outside", master)
   /** of all that has none */
@@ -22,6 +19,7 @@ final class SoundWorld {
   /** A tone so loud at the ears fills the output, as an exposure says which light is white. Less of it makes all that has a place louder. */
   var fullScaleDb: Double = 105
 
+  private var ofEchoes = outside
   private var table = SoundTable.usualAir
   private val placed = new PlacedSounds
   private val flats = new FlatSounds
@@ -32,6 +30,11 @@ final class SoundWorld {
   private var isPaused = true
   /** what the thread that decodes looks through: a new array each time it changes */
   @volatile private[sound] var streams: Array[FlatSound] = Array.empty
+
+  /** What a [[space]] answers comes out here and nowhere else: near walls, echoes, the tail and the hum of a closed place, for two ears already. [[outside]], if none is named; another is crossfaded, 20 ms. */
+  def echoBus: SoundBus = ofEchoes.open
+
+  def echoBus_=(bus: SoundBus): Unit = ofEchoes = busOf(bus, outside)
 
   def air: SoundAir = table.air
 
@@ -81,6 +84,7 @@ final class SoundWorld {
     if (!(dt >= 0 && dt.isFinite)) throw new IllegalArgumentException(s"$dt s since the last frame")
     if (!head.normSquare.isFinite || !(head.bulkNormSquare > 0)) throw new IllegalArgumentException(s"the head is at no place: $head")
 
+    master.all.next(tables)
     placed.follow(head, dt, isCut)
     val floor = Math.pow(10, (fullScaleDb - SoundWorld.quietestDb) / 10)
     placed.next(dt, isCut, table, settings.heard, floor, tables)
@@ -106,8 +110,6 @@ final class SoundWorld {
   private[sound] def isStanding: Boolean = isPaused
 
   private[sound] def mixer: SoundMixer | Null = ownMixer
-
-  private[sound] def buses: ArrayBuffer[SoundBus] = master.all
 
   /** by one thread at a time, again and again while somebody mixes */
   private[sound] def decode(): Unit = {
@@ -167,21 +169,14 @@ final class SoundWorld {
     to.fullScale = 1 / (SoundLevel.pascals(fullScaleDb) * Math.sqrt(2))
     placed.write(to)
     flats.write(to)
-    to.buses = buses.size
-    var i = 0
-    while (i < to.buses) {
-      val bus = buses(i)
-      val parent = bus.parent
-      to.busParents(i) = if (parent == null) 0 else parent.index
-      to.busGains(i) = Samples.gain(bus.gain) * settings.volume(bus.name)
-      to.busEffects(i) = bus.effects
-      i += 1
-    }
+    to.echoBus = ofEchoes.heard.index
+    master.all.write(to, settings)
   }
 
   private def busOf(bus: SoundBus | Null, usual: SoundBus): SoundBus = {
     val on = if (bus == null) usual else bus
     require(on.all eq master.all, s"a bus of this world, not ${on.name} of another")
+    on.requireOpen()
     on
   }
 }

@@ -16,4 +16,4 @@ LwjglNatives.load("lwjgl-stb", classOf[STBDXT])
   They are a part of the engine, in its version. The licences of what is inside are in the jars, `META-INF/licenses`: a program packed into one jar keeps them, or ships `NOTICES.txt`, which has all: `THIRD-PARTY.md`.
 - **Smaller**: the other system is 8 MB, taken out where the program is packed, `Runtime / fullClasspath ~= (_.filterNot(_.data.getName.contains("natives-windows")))`.
 - **Files of a program**: `new UserFolders("drive")` has `config` for settings, `~/.config/drive`, `state` for what cannot be made again and `cache` for what can; on Windows `%APPDATA%` and twice `%LOCALAPPDATA%`.
-- **They are unpacked once into `~/.cache/prostor`**, `%LOCALAPPDATA%` on Windows, 18 MB for each set of libraries; an old folder may be deleted. `-Dorg.lwjgl.system.SharedLibraryExtractPath` names another one.
+- **They are unpacked once into `~/.cache/prostor`**, `%LOCALAPPDATA%` on Windows, 18 MB for each set of libraries; an old folder may be deleted. `-Dorg.lwjgl.system.SharedLibraryExtractPath` names another one. Several programs may start at once.

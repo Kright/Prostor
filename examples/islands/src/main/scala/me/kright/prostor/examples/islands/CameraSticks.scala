@@ -1,8 +1,8 @@
 package me.kright.prostor.examples.islands
 
 import me.kright.gametools.pga3d.Pga3dVector
+import me.kright.prostor.engine.Gamepad
 import me.kright.prostor.engine.camera.FlyingCamera
-import me.kright.prostor.examples.sounds.Gamepad
 import org.lwjgl.glfw.GLFW.*
 
 /** A free camera by a gamepad: the left stick flies it along the look and aside, the right one turns it, the shoulders are down and up, the right trigger is up to ten times faster. */

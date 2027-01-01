@@ -35,7 +35,7 @@ object PartFile {
 
 /** What `make` makes, on another thread, each time the part comes; it is prepared as by `ProstorApp.build`, and always there whole; a [[PartFile]] of a
  * [[ModelSource]] is prepared once. */
-final class PartModel(override val places: FlatArray[Placement])(private[loading] val make: Arena ?=> Model) extends PartThing
+final class PartModel(override val places: FlatArray[Placement])(val make: Arena ?=> Model) extends PartThing
 
 
 object PartModel {

@@ -10,13 +10,17 @@ import me.kright.prostor.scene.{Scene, SceneNode}
 import java.lang.foreign.Arena
 import scala.collection.immutable.ArraySeq
 
-/** Which squares of the land are drawn, and how large: a quadtree around the eye. The place of a patch among the `placements` follows from its square, so it stays there while it is drawn. */
-private[nature] final class GroundPatches(scene: Scene, node: SceneNode, windows: GroundWindows) {
+/** Which squares of the land are drawn, and how large: a quadtree around the eye. The place of a patch among the `placements` follows from its square, so it stays there while it is drawn.
+ *
+ * @param cut for those over the border of a plot, null for a land without any */
+private[nature] final class GroundPatches(scene: Scene, whole: SceneNode, cut: SceneNode | Null, windows: GroundWindows) {
   import GroundPatches.*
 
   private val columns, rows = new Array[Int](count)
   /** the frame in which a patch was last wanted, 0 while it is not there */
   private val seen = new Array[Int](count)
+  /** which node has it, null while none does: inside of a plot */
+  private val nodes = new Array[SceneNode | Null](count)
   private var frame = 0
 
   def follow(eyeX: Double, eyeZ: Double): Unit = {
@@ -60,7 +64,10 @@ private[nature] final class GroundPatches(scene: Scene, node: SceneNode, windows
     if (seen(slot) == 0 || columns(slot) != column || rows(slot) != row) {
       columns(slot) = column
       rows(slot) = row
-      scene.move(node, slot, placeOf(level, column, row))
+      val node = nodeOf(level, column, row)
+      if (nodes(slot) ne node) hide(slot)
+      nodes(slot) = node
+      if (node != null) scene.move(node, slot, placeOf(level, column, row))
     }
     seen(slot) = frame
   }
@@ -70,10 +77,25 @@ private[nature] final class GroundPatches(scene: Scene, node: SceneNode, windows
     while (slot < count) {
       if (seen(slot) != 0 && seen(slot) != frame) {
         seen(slot) = 0
-        scene.move(node, slot, hidden)
+        hide(slot)
       }
       slot += 1
     }
+  }
+
+  private def hide(slot: Int): Unit = {
+    val node = nodes(slot)
+    if (node != null) scene.move(node, slot, hidden)
+    nodes(slot) = null
+  }
+
+  private def nodeOf(level: Int, column: Int, row: Int): SceneNode | Null = if (cut == null) whole else {
+    val size = patchOf(level)
+    val around = Math.sqrt(0.5) * size
+    // the ground ends before the plot, by twice as much where its cells slide
+    val before = 2 * PlotRim.gap * WindowLevel.texelOf(level)
+    val far = windows.land.fromPlot((column + 0.5) * size, (row + 0.5) * size, within = around + before)
+    if (far > around + before) whole else if (far < -around) null else cut
   }
 
   private def placeOf(level: Int, column: Int, row: Int): Placement = {

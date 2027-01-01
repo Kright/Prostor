@@ -25,7 +25,7 @@ private[nature] final class ScatterField(app: ProstorApp, val layer: ScatterLaye
    *
    * @param models all of the layer */
   def follow(models: Array[SceneModel], x: Double, z: Double): Unit = {
-    app.device.uploads.write(eye.all)(_ => ScatterEye(x.toFloat, z.toFloat, layer.end.toFloat))
+    app.device.uploads.write(eye.all)(_ => ScatterEye(x.toFloat, z.toFloat, layer.end.toFloat, if (layer.rule.isMarked) 1 else 0))
     var i = 0
     while (i < rings.length) {
       rings(i).follow(app.scene, x, z)

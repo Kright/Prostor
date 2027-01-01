@@ -125,7 +125,8 @@ object PlaneSound {
     intake = DuctSound.none, block = BlockSound(levelDb = 82, valvesHertz = 2800, silencer = 3500), body = BodySound.none,
     attack = 0.0006, hum = 0, unevenness = 0.08, stumble = 0.13, wander = 0.003, idleRpm = Shaft.idling, limitRpm = Shaft.most, idleLiftDb = 8.7, cruiseRpm = 2280)
   val blades: PropellerSound = PropellerSound(blades = ArraySeq(1.0, 0.94), radius = 1.4)
-  private val air = WindSound(levelDb = 60, from = 0, at = 30)
+  /** about as loud as at the camera behind a car; without the rumble of a windscreen, which would lie over that of the engine */
+  private val air = WindSound(levelDb = 60, at = 30, power = 3, buffeting = 0.55, silencer = 3000)
   /** its leg and the skin over it rumble more than its tyre hums; it squeals at the touch alone, by [[Knocks]] */
   private val wheel = TyreSound(rollDb = 84.1, humHertz = 550, humOctaves = 2.5, rings = ArraySeq(RingSound(48, 0.8, 1.5), RingSound(175, 0.7, 2.5)))
   private val strip = RoadSound(squeal = 0, hum = 0.6, bumps = 0.8)

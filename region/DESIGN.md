@@ -1,0 +1,68 @@
+# prostor-region: how it is made
+
+For who changes it. How it is used: `README.md`.
+
+**Packages**: `region` is what a program sees, with its planners beside what they make; `ground` cuts the ground into triangles, all of it `private[region]`. Three that `scenery` reads, and a program need not: `surface`, the triangles and heights of streets, kerbs, bridges and paint; `site`, what of a cell is taken, and chance by an id or a place; `traffic`, the lanes, who goes first and where all go, without a card.
+
+**Nobody here knows where the data are from.** A field is null or 0 where a source is silent and somebody downstream has a guess of their own; `tags` are carried and not read, or only a source that speaks as OpenStreetMap does could feed this module: `MapTagsSuite` holds it.
+**An `id` is one number for lots and for meeting**: streets join by equal `nodes` and a light stands at its street by an `id` that is one of them. By places it would need a tolerance, and two streets that cross on a map without a junction would meet.
+**Lists have no such ids**, and there a crossing is meant to be a junction: `StreetJoiner` puts a point where two streets of one layer cross, where an end lies within 5 cm of another and where a light stands, and gives the node its number by its place, `RegionId`, on the net of 1/1024 m. From there on nobody can tell a list from a map.
+**What a list and a map both need stands here once**: `RegionCuts`, which cell gets which piece of a line or a shape, `SidewalkLines`, the usual widths and lanes of a `StreetKind`, walls and roofs in `Building.of`. `osm` adds what its tags tell.
+**`RegionMaker` makes all cells at once**: they are small, and mistakes are told where the list is. Two houses are in one place if more than a quarter of the smaller lies in the other: surveys overlap by a wall. The key is a hash of `PlainData`, all values written out, and of the heights each 10 m, for a function has none.
+**A ground that a program tells is not cleaned** as that of a satellite is, `HeightsMaker` with `isBare`: only waters are let in. The usual way would take the top off a narrow hill and hold a short river level.
+**A cell carries its heights and decks**, the same object in all cells of a region if one likes: as an argument beside the cell they went through every call, and a wrong pair of the two compiled. Decks are apart from heights, for they need the streets of all cells and the heights first.
+
+**Geometry that several planners need** lies in `GroundPoint`, `GroundShape`, `Jts` and `PlaceIndex`, and what is painted onto a net goes through `PointGrid.fill`. A piece of a line that is asked for its nearest place gives the last bit by the order of rounding: `HouseOutline` has one of its own, for it takes the nearest corner of all.
+
+**What is seen from afar is points**, `GroundMap`: 4 m apart and all kinds, with roofs of small and of large houses as two of them, so who draws a square of any side takes as many as it has texels. Main roads are painted last, a point wide at least, or they would be gaps from afar. Joined shapes, as the land around has them, tell where a town is and not its streets.
+
+**The frame** is the plane that touches the ellipsoid in the middle of the place, seen from straight above: closed formulas both ways. Degrees times a cosine were 19 m wrong 10 km to the north.
+
+**Heights** are radar and laser data with roofs in them, where the state gave no better. Opening, the least within 45 m and then the most within 45 m, takes away what is narrower than a block and leaves slopes; then a mean over 30 m, twice. A hill narrower than 90 m loses its top.
+A river goes along with its fall, a mean over 150 m three times; one that falls less than 2.5 m in all is level, for the data are no better, and so is a pond, and a lake up to 12 m, which are roofs and banks.
+
+At the edge of a river the data may have a pit of 400 m a few points wide: on water, what is over 15 m deep and narrower than 300 m is filled. On dry land nothing is, for a yard among towers looks the same.
+A point every 10 m up to 7 km and every 20 m above: finer near the eye would show nothing, for the data themselves have one every 30 m.
+
+**The ground is made in blocks of 200 points**, `HeightsMaker`, and each part is to the bit what it would be in one grid: every step looks at so many points around and no farther, and so many are made around a block, 700 m for the surface of waters, 600 m for the ground. All that is held for a whole region is which points are in water, a byte each in blocks that have some, and heights on rivers and lakes.
+Only levels of whole waters need all of them: `WaterLevels` finds the bodies over all blocks first, so a river has no step where blocks meet. In one grid with 15 copies in work 120 km took 8 GB and 40 s, an island of 220 km did not fit; now 12 and 17 s, and most of the heap is the map.
+
+Each body of water has its own level, `WaterLevels`: when levels were blurred over 450 m a pond on a hill lay 110 m under its banks, drawn down by the river below. Canals within 60 m of each other are one and level, a river alone falls: over canals the data have roofs, and those of Amsterdam lay 8 m high. What they have too much there is taken from the ground beside them, too. The sea is 0; dry land that the data have under it, up to 300 m from a shore or deeper than 8 m anywhere, is its floor, which a beach would have a ditch of.
+Waters are cut where the cells end, but the heights go 500 m on: there a river goes on by 40 to 80 m, or its bed would rise at the border, and the sea wherever the data have less than 1 m.
+
+The level of the nearest water goes 450 m out from it for who draws one, but not over dry ground that lies lower: it lifted streets under a pond, 30 % of the points of Manhattan by up to 8 m, and by 92 m in Prague.
+
+**The ground is not cut by areas but by borders.** `GroundPlan` puts outlines of everything on one net of 1/64 m, by the snap rounding of JTS, and `Triangulator`, a constrained Delaunay of integers, fills it; then each region is asked at one point what lies on top there. So nothing overlaps and no gap is left, whatever is wrong in a map, and a failed union costs a corner and not the cell.
+A point where a border leaves the cell is reckoned from the ends of its segment in one order, so that the cell beside gets the same. Unions of bands, `Outlines`, take most of the time, then the net.
+
+**Decks** are ropes: nodes on the ground are fixed, the rest is pulled tight over what has to be cleared, then rounded, and once more higher by what rounding took. Lifting point by point as far as the slope allowed made kinks one saw in the lines on it. Streets of one layer within 16 m pull on each other across, or a pavement would leave its road; but not over 4 m, and none is pulled over the slope it has from the ground, or a ramp that begins beside a viaduct jumps up to it: of 66 pieces of streets in Belgrade over 30 % 20 are left, of 236 in Moscow 100.
+A bridge for feet does not rise for a street that it cannot clear within its slope: the Charles Bridge got a hump that way.
+A deck has one height at each place, so two storeys are two decks, though ramps join them by nodes: streets are put together the same layer first, and none that lies over or under another of the deck by more than 1.8 m. As one deck the storeys of a junction were torn between their heights: 2452 m² of Belgrade were steeper than 45°, 236 are, most of them stairs that double back within one way. Where decks meet as high as each other, no railing stands between them.
+Piers stand where the outline of a bridge bulges, if it is told, else at equal distances.
+
+**Paint knows no ways**: a map cuts a road at each sign and bridge, a quarter of the large ones of Moscow are under 30 m, and dashes that begin anew at each are disorder. `RoadPainter` lays them from junction to junction. Where two carriageways lie over each other, a line belongs to the nearer middle; on a carriageway that crosses there is none.
+**Lines and lanes have one rule**, `Street.hasMarkedLanes`: when each had its own, cars kept to another middle than the line on 20 of 43 streets in the middle of Prague.
+A way that leaves a cell and comes back is two `Street`s with one id.
+
+**The ground for physics is the triangles of the picture**, `RegionGround`: `CellSurface` makes the sheets of ground, kerbs and bridges for `scenery` and for it, and what faces up of them is taken (`SheetFloors`), so neither can drift from the other. A function of the heights beside the drawing would have been smaller and was wrong at kerbs, ramps and quays. Two suites compare random places with the drawn meshes, within 2 mm, one of a sketched region and one of Prague and Manhattan out of the cache (`GroundPicture`).
+- **By squares of 4 m** (`SquareLists`), each with a list of its triangles and walls, all in flat arrays. Squares of 2.5 m took 2.8 MB a cell for 2.0 and were not quicker.
+- **An upright side is no triangle here.** A kerb or a quay is met by `hit` where the way comes under the floor, found by halves; one half of the shots at a kerb went on under the street before.
+- **Slivers** of less than 1e-6 m² are left out: rounded to floats they turn over, and one in Prague told a height 6 mm off.
+- **Walls** are the outline of all houses as one mass, or one is caught between two that touch; a house on stilts from 2.5 m on is open below. Rails, sides and piers of bridges come from who draws them, `BridgeSheet.walls`. Each has a free side, and who has come behind one by less than his radius goes back through the nearest.
+- **Openings in walls** (`StandingRow.of`) are made of the map at each reading and not kept in it, once for the picture and for physics; some milliseconds a cell. A map tells no width of a gate: it draws a wall over a street whole, or ends two at the middle of it. So each street and path that crosses the line of a wall opens it by its width and its pavement, or by 0.6 m more on both sides where it has none, and a path by 0.4 m. Whether a bridge is over it is told by heights and not by layers: at its ends a deck is on the ground, and a wall there stood across it.
+- **A wall along in a carriageway** is the wall beside it: of 42 in the middle of Prague 34 lie within a metre of the edge and none more than two, in old lanes whose width nobody told. It goes to the edge on its own side, and is not cut; the street keeps its width, by which lanes and cars go. Between two carriageways that lie over each other nothing of it is left.
+- **Cells that nobody asked for** go over `mostCells`, after 5 to 10 s, not at once: cars at both ends of a town would read them in turns for ever.
+- **`hit` asks for no cell**: a shot to the horizon would read a town.
+- **A cell is read** in 0.5 s of a core in Manhattan and 0.7 s in Prague, without solids of layers: its `CellSurface` 0.24 and 0.47, most of it `GroundPlan.of`, other cells for houses that reach over 0.15 and 0.1, walls 0.05, itself 0.03. The houses come out of neighbours that are known: of 47 such reads for 16 cells of Prague 24 are left, of 57 in Manhattan 28, there 12 % of all.
+- **`scenery` makes the same surface, and it stays made twice.** One for both would save half of a read and more, beside the loop and no time of a frame, and hold 4 to 11 MB a cell until the other comes, against 2 MB of a `KnownCell`; at the start and after a jump, where one waits, it helps nobody. First comes `GroundPlan.of` itself, whose gain is had twice, then houses of neighbours in the `RegionCell`, so that no other cell is read.
+
+**Cars before an obstacle** (`Detours`): it is a row of circles that a program tells anew for each step. A car brakes for it as for a car, and if it stands, goes beside its lane, no farther than 4.2 m, where another lane is and nobody comes on that for as long as it needs; 0.6 m of air, for with 0.25 a wheel went over it on the inside of a bend. It begins 16 m before. Those who are aside are obstacles for the others. Of 150 cars in a town with wrecks none touches one in two minutes, `TrafficObstaclesSuite`.
+
+**Roofs over any outline** are a straight skeleton: all edges go inwards at once, and what an edge sweeps is its face, whose height is the way it went. The rest are changes of that.
+- A gable is an edge of speed 0. Which ends get one: short edges between two corners that turn alike, of the house and of its wings.
+- A mansard, a gambrel and a half-hipped roof are two `SkeletonStage`s with other speeds after a way of so many metres. A dome, an onion and a cone go by rings to the middle, if it sees all of the outline; else a profile over the skeleton does.
+- It is the simple way, each event looked for among all corners, quadratic and more in the corners of a house: they are few after `HouseOutline.simplified`.
+- **It checks itself**: faces that do not add up to the area of the outline are thrown away, `null`, and the house gets a flat roof. No exactness is tried for: real outlines have right angles and equal wings, many events at one moment, and a rare flat roof is cheaper than exact numbers.
+- Eaves that stand out are the skeleton of the outline moved outwards, at the height where the wall ends.
+
+**`HouseRow`** cuts square to the front, from the street to the wall across, and never through a corner: the last house at each is as large as it comes. Its cuts are lines among the rings, and JTS makes polygons of them, `Polygonizer`: nothing is lost and nothing overlaps. It goes by hashes of objects, so each run began the rings at other corners, and gables turned: `Jts.faces` begins each at its least corner.

@@ -11,16 +11,16 @@ import java.nio.file.{Files, Path}
 import java.util.concurrent.locks.LockSupport
 import scala.util.Using
 
-/** What a flight over mountains with grass costs the loop, in real time at 60 frames a second, and how often the ground is coarser than it should be: metres a second, metres up, seconds, with woods and stones or without. Other
+/** What a flight over mountains with grass costs the loop, in real time at 60 frames a second, and how often the ground is coarser than it should be: metres a second, metres up, seconds, with woods and stones or without, seen by rays or not. Other
  * programs take the core away for milliseconds, so beside what the clock says stand the time that the thread has worked, the time it was ready and had no core, by Linux, and what is left:
  * a lock or a pause of ours. */
-@main def flightBenchmark(speed: Double, up: Double, seconds: Double, isWooded: Boolean): Unit = {
+@main def flightBenchmark(speed: Double, up: Double, seconds: Double, isWooded: Boolean, isSeenByRays: Boolean): Unit = {
   val dt = 1.0 / 60
   val frames = (seconds / dt).toInt
   val warm = 180
   val land = Land(Lands.island(half = 5000, high = 550, seed = 1), water = 0).withRoads(Road.dirt(Array(Pga3dPoint(-3000, 0, 0), Pga3dPoint(0, 0, 300), Pga3dPoint(3000, 0, 0))))
-  Using.resource(new ProstorApp("flight", 1280, 720, new HeadlessRun(Int.MaxValue, dt, loadsAtOnce = false), types = Ground.types ++ Grass.types ++ Woods.types ++ Stones.types)) { app =>
-    val ground = new Ground(app, land)
+  Using.resource(new ProstorApp("flight", 1280, 720, new HeadlessRun(Int.MaxValue, dt, loadsAtOnce = false), types = Ground.types ++ Grass.types ++ Woods.types ++ Stones.types, hasRays = true)) { app =>
+    val ground = new Ground(app, land, GroundLook(isSeenByRays = isSeenByRays))
     val grass = new Grass(app, ground.windows, new Wind(app))
     val (woods, stones) = (new Woods(app, land, if (isWooded) WoodsLook() else WoodsLook.none, ground = ground.windows), new Stones(app, land, if (isWooded) StonesLook() else StonesLook.none, ground = ground.windows))
     val began = System.nanoTime()

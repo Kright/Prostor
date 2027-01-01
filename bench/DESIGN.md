@@ -11,7 +11,8 @@ place of the worst difference enlarged.
 - **A scene that differs is drawn once more.** If it differs from itself, that is told instead: a bug of the engine or of the scene, whatever was changed.
   `--twice` does so with every scene, `--png` writes `target/bench/<scene>.png` of those that are as they were too.
 - Scenes whose picture is the same and whose numbers are not are told after the others, those with the same numbers together: 64 KB more in each is one thing to explain.
-- Each scene is an app of its own, so none depends on those drawn before it, and none uses the cache: a change of the import is seen.
+- Each scene is an app of its own, so none depends on those drawn before it, and none uses the cache of the engine: a change of the import is seen. A world that comes and goes cannot be without one: such scenes share a folder that is empty when the run begins and gone when it ends, so `--twice` compares what is made with what is read, too.
+- The three of the harbour take some 40 s in a whole run, most of it the land to the horizon, made once for all of them.
 - One after another: the loader of Vulkan does not survive several apps on threads (`vulkan/DESIGN.md`).
 
 ## Times

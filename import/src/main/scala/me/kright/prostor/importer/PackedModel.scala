@@ -22,6 +22,9 @@ final class PackedModel private(val file: Path, val head: PackedHead, meshletCou
   /** all of it */
   val whole: PackedLevels = PackedLevels(head.meshes.map(_ => 0), head.images.map(_ => 0))
 
+  /** the same, renamed */
+  private[importer] def at(other: Path): PackedModel = new PackedModel(other, head, meshletCounts, headBytes)
+
   /** What is enough where a pixel covers `grain` metres of the model: of each mesh the coarsest version that errs by less and those after it, of each image the first level
    * whose texels are no smaller and those after it. */
   def levelsFor(grain: Double): PackedLevels = {

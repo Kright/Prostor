@@ -6,6 +6,9 @@ import me.kright.prostor.sound.{SoundBlock, SoundDecoder}
 private[sound] final class RateChanger(sound: SoundDecoder) {
   /** after its end it goes on from the beginning, and the two are joined as if they were one sound */
   var isLooped = false
+  /** of what is looped, once it has been rewound: how many samples of 48 kHz, not a whole number, lie between its beginning and its end */
+  var round = 0.0
+  private var decoded = 0L
 
   private val channels = sound.channels
   private val step = sound.rate.toDouble / SoundBlock.rate
@@ -61,6 +64,7 @@ private[sound] final class RateChanger(sound: SoundDecoder) {
 
     var frames = decode()
     if (frames == 0 && isLooped) {
+      if (round == 0) round = decoded / step
       sound.rewind()
       frames = decode()
     }
@@ -85,6 +89,7 @@ private[sound] final class RateChanger(sound: SoundDecoder) {
   private def decode(): Int = {
     val frames = sound.read(piece)
     if (frames < 0 || frames > piece.length / channels) throw new IllegalStateException(s"it says that it has read $frames samples of each channel, where there is room for ${piece.length / channels}")
+    decoded += frames
     frames
   }
 

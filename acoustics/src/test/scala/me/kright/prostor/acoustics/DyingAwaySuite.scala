@@ -67,7 +67,7 @@ class DyingAwaySuite extends AnyFunSuite {
         Using.resource(new PhononSimulator(context, walls, AcousticQuality.Light)) { simulator =>
           for (i <- 0 until AcousticQuality.Light.places) simulator.place(i, isUsed = i == 0, 2, 1.7, 1)
           def loudest(pressure: Float): Float = {
-            simulator.run(0, 1.7, 0)
+            simulator.run(0, 1.7, 0, areMirrored = true)
             Using.resource(new PhononEcho(context, simulator.params(0), simulator.samples)) { echo =>
               val input = Array.tabulate(SoundBlock.frames)(i => if (i % 7 == 0) pressure else 0f)
               Array.fill(100) { echo.fold(input); echo.channels.map(_.map(Math.abs(_)).max).max }.max

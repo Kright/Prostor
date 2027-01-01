@@ -1,17 +1,16 @@
 package me.kright.prostor.acoustics
 
-import me.kright.prostor.natives.{NativesException, NativesFolder}
+import me.kright.prostor.natives.{NativesException, NativesFolder, UnpackedLibrary}
 
 import java.lang.foreign.ValueLayout.{ADDRESS, JAVA_FLOAT, JAVA_INT}
 import java.lang.foreign.{Arena, FunctionDescriptor, Linker, MemoryLayout, MemorySegment, SymbolLookup}
 import java.lang.invoke.MethodHandle
-import java.nio.file.{Files, Path, StandardCopyOption}
-import scala.util.Using
+import java.nio.file.Path
 
 /** Our build of Steam Audio, those of its calls that we need. */
 private[acoustics] object PhononLibrary {
   /** The version of Steam Audio and the number of our build of it. It names the folder of the unpacked library, so another library has another number. */
-  val build: String = "4.8.1-5"
+  val build: String = "4.8.1-7"
   /** STEAMAUDIO_VERSION of its headers */
   inline val version = 0x40801
   /** of Java: a library in place of ours, by its file */
@@ -44,7 +43,8 @@ private[acoustics] object PhononLibrary {
   val simulatorSetSharedInputs: MethodHandle = procedure("iplSimulatorSetSharedInputs", ADDRESS, JAVA_INT, ADDRESS)
   val simulatorCommit: MethodHandle = procedure("iplSimulatorCommit")
   val simulatorRunReflections: MethodHandle = procedure("iplSimulatorRunReflections")
-  /** ours, both */
+  /** ours, these three */
+  val simulatorLeaveOutImages: MethodHandle = procedure("iplSimulatorLeaveOutImages", ADDRESS, JAVA_FLOAT, JAVA_FLOAT)
   val simulatorGetFlights: MethodHandle = function("iplSimulatorGetFlights", JAVA_FLOAT, ADDRESS, JAVA_INT, ADDRESS)
   val sourceGetEnergies: MethodHandle = procedure("iplSourceGetEnergies", ADDRESS, JAVA_INT, ADDRESS)
   val simulatorRelease: MethodHandle = procedure("iplSimulatorRelease")
@@ -74,20 +74,11 @@ private[acoustics] object PhononLibrary {
 
     val isWindows = System.getProperty("os.name").nn.startsWith("Windows")
     val (system, name) = if (isWindows) ("windows", "phonon.dll") else ("linux", "libphonon.so")
-    val packed = getClass.getResourceAsStream(s"/$system/x64/me/kright/prostor/acoustics/$name")
+    val packed = getClass.getResource(s"/$system/x64/me/kright/prostor/acoustics/$name")
     if (packed == null) {
       val version = Option(getClass.getPackage.nn.getImplementationVersion).getOrElse("<that of Prostor>")
       throw NativesException("me.kright", s"prostor-acoustics-natives-$system", version, classifier = None, new java.io.FileNotFoundException(name))
     }
-    Using.resource(packed) { bytes =>
-      val folder = NativesFolder.of(s"phonon-$build", pathProperty)
-      val unpacked = folder.resolve(name)
-      if (!Files.exists(unpacked)) {
-        val part = Files.createTempFile(folder, name, ".part")
-        Files.copy(bytes, part, StandardCopyOption.REPLACE_EXISTING)
-        Files.move(part, unpacked, StandardCopyOption.ATOMIC_MOVE)
-      }
-      unpacked
-    }
+    UnpackedLibrary.of(packed, NativesFolder.of(s"phonon-$build", pathProperty))
   }
 }

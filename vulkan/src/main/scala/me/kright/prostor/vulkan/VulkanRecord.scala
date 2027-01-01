@@ -55,7 +55,7 @@ final class VulkanRecord private[vulkan](stamps: VulkanStamps | Null) {
   def barriersOf(row: Int): Long = cell(row, Column.barriers)
 
   private[vulkan] def clear(): Unit = {
-    if (stamps != null) stamps.reset(rows)
+    if (stamps != null) stamps.reset()
     uses.clear()
     rows = 0
     depth = 0

@@ -2,7 +2,7 @@ package me.kright.prostor.nature.plant
 
 import me.kright.prostor.engine.ProstorApp
 import me.kright.prostor.loading.LoadedModel
-import me.kright.prostor.nature.{GroundWindows, PlantKind, Plants, Wind}
+import me.kright.prostor.nature.{GroundWindows, PlantKind, Plants, Wind, WoodsPlan}
 import me.kright.prostor.nature.scatter.ScatterField
 import me.kright.prostor.scene.SceneModel
 

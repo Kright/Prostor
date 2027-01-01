@@ -21,6 +21,8 @@ private[loading] final class StreamedThing(val source: ModelSource | Null)(val o
   /** the parts that stand and have it */
   val standing = mutable.LinkedHashSet[StreamedPart]()
   @volatile var standingCount = 0
+  /** nothing but squares of a [[CellWorld]] are made of it */
+  var isOfCells = false
   /** null before it was opened */
   @volatile var held: StreamedModel | Null = null
   /** a [[GrainStep]] of what is drawn */

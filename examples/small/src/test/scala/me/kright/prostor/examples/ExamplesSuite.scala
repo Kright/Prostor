@@ -3,17 +3,22 @@ package me.kright.prostor.examples
 import me.kright.gametools.pga3d.{Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.*
 import me.kright.prostor.engine.camera.{FlyingCamera, OrbitView}
+import me.kright.prostor.scene.SceneLimits
 import me.kright.prostor.tone.Screen
+import me.kright.prostor.region.{BridgeDeck, BuildingKind, GroundShape, RegionGround, RegionPoint}
+import me.kright.prostor.scenery.{CellDetail, Scenery, SceneryLayer, ScenerySky, SketchedRegion}
 import me.kright.prostor.sky.{EarthSky, SkyClock}
 import me.kright.prostor.vulkan.{VulkanSignal, VulkanValidation}
 import me.kright.prostor.view.{DisplayArea, Displays, SeenPixel}
+import me.kright.prostor.importer.TestFolders
 import me.kright.prostor.model.Placement
 import me.kright.prostor.acoustics.{AcousticQuality, AcousticWorld, Ears}
 import me.kright.prostor.sound.{SoundStream, SoundWorld}
+import org.locationtech.jts.geom.{Coordinate, Envelope}
 import org.lwjgl.glfw.GLFW.*
 
 import java.lang.foreign.Arena
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 import scala.collection.immutable.ArraySeq
 import scala.util.Using
 
@@ -30,6 +35,115 @@ class ExamplesSuite extends ExampleTests {
     }
   }
 
+  cardTest("a region is drawn in ten lines, with houses of one's own look, and with a layer of one's own that stands in its field") { card =>
+    val region = SketchedRegion.withAll
+    val field = region.cells.cells.flatMap(cell => WindTurbineLayer.placesIn(region.cell(cell))).head
+    val ground = region.heights.land(field.x, field.z)
+    val folder = Files.createTempDirectory("prostor-small").nn
+
+    /** the mast is three pixels wide */
+    def seen(layers: ArraySeq[SceneryLayer]): Boolean =
+      Using.resource(new ProstorApp("test", 1280, 720, new HeadlessRun(4, loadsAtOnce = true), validation = VulkanValidation.Core, card = sameAs(card), cache = folder, types = Scenery.types, sceneLimits = Scenery.limits)) { app =>
+        playRegion(app, region, layers, sight = field)
+        val place = app.pixel(640, 310).place
+        assert(app.pixel(640, 500).place != null)
+        place != null && Math.abs(place.x - field.x) < 3 && Math.abs(place.z - field.z) < 5 && place.y > ground + 20
+      }
+
+    try {
+      assert(seen(SceneryLayer.usual(region) :+ new WindTurbineLayer))
+      assert(!seen(ofBrick(region)) && !seen(byHeight(region)))
+    } finally TestFolders.delete(folder)
+  }
+
+  cardTest("harbour: a village out of lists alone stands by a sea that goes on beyond it, with a bridge over its river") { card =>
+    val region = HarbourPlan.region
+    val cells = region.cells.cells.map(region.cell)
+    assert(cells.length == 4)
+    assert(cells.map(_.buildings.length).sum > 40)
+    assert(cells.flatMap(BridgeDeck.of(_)).exists(!_.isEmpty))
+
+    val sky = new ScenerySky(region.middle, startHour = 12)
+    val folder = Files.createTempDirectory("prostor-harbour").nn
+    try Using.resource(new ProstorApp("test", 480, 270, new HeadlessRun(6, loadsAtOnce = true), environment = sky.environment, types = Scenery.types, sceneLimits = Scenery.limits, validation = VulkanValidation.Core, card = sameAs(card), cache = folder)) { app =>
+      flyOver(app, sky, region, from = Pga3dPoint(0, 60, 300), to = Pga3dPoint(0, 0, 600))
+      val (near, beyond) = (app.pixel(240, 230), app.pixel(240, 100))
+      for (sea <- ArraySeq(near, beyond)) assert(sea.place != null && Math.abs(sea.place.y) < 0.5 + sea.distance / 300, sea)
+      assert(near.place.nn.z < 500 && beyond.place.nn.z > 500, s"$near, $beyond")
+    } finally TestFolders.delete(folder)
+  }
+
+  test("quarter: new houses along the streets of a district stand in no street and not in each other, and the old ones go") {
+    val region = SketchedRegion.withAll
+    val district = GroundShape.rectangle(-300, -300, 300, 300)
+    val houses = newHouses(region, district)
+    val changed = region.withBuildings("quarter", houses, within = district)
+    val streets = region.cells.cells.map(region.cell).flatMap(_.streets).filter(_.kind.isForCars)
+    assert(houses.nonEmpty && houses.forall(house => streets.forall(street => street.line.toJts.distance(house.shape.toJts) > street.width / 2)))
+    val standing = changed.cells.cells.map(changed.cell).flatMap(_.buildings).filter(house => district.contains(house.foot.x, house.foot.z))
+    assert(standing.map(_.id).toSet == houses.map(_.id).toSet)
+  }
+
+  test("a wind turbine is a thing of its cell in each form, and a post for who walks") {
+    val region = SketchedRegion.withAll
+    val (layer, cells) = (new WindTurbineLayer, region.cells.cells.map(region.cell(_)))
+    for (detail <- CellDetail.values) assert(cells.map(layer.things(_, detail).size).sum == 1, detail)
+    assert(cells.flatMap(layer.solids(_)).size == 1)
+  }
+
+  /** on the right side of the street of [[SketchedRegion]] that goes over the river, to the east */
+  private def beforeBridge(ground: RegionGround): SprungCar = {
+    val car = new SprungCar(ground)
+    car.jump(Placement.at(200, 1000, 2, yaw = -Math.PI / 2))
+    car
+  }
+
+  test("the car stands on its springs, goes over a bridge, and is held by the rail when it is steered into it") {
+    val ground = new RegionGround(SketchedRegion.withAll, executor = null)
+    val (car, under) = (beforeBridge(ground), new RegionPoint)
+    for (_ <- 0 until 480) car.step(gas = 0, wheel = 0, dt = 1.0 / 240)
+    assert(car.velocity.norm < 0.02 && Math.abs(car.place.y - ground.floor(car.place.x, car.place.y, car.place.z) - 0.57) < 0.03)
+
+    var onBridge = 0
+    for (i <- 0 until 240 * 12) {
+      car.step(gas = if (car.velocity.norm < 12) 1 else 0, wheel = if (car.place.x > 320) 1 else 0, dt = 1.0 / 240)
+      ground.floorAt(car.place.x, car.place.y, car.place.z, under)
+      if (under.isBridge) onBridge += 1
+      assert(car.place.y > under.height + 0.2 && under.water == 0, s"${car.place} after $i steps")
+      assert(car.pose.pose.axisY.y > 0.9, s"${car.place} after $i steps")
+    }
+    assert(onBridge > 400)
+  }
+
+  test("the car comes into no house, whatever wall of it is driven at") {
+    val region = SketchedRegion.withAll
+    val ground = new RegionGround(region, executor = null)
+    val house = region.cells.cells.flatMap(region.cell(_).buildings).filter(house => house.minHeight == 0 && house.kind == BuildingKind.House).minBy(_.id)
+    val box = house.shape.toJts.getEnvelopeInternal.nn
+    for (degrees <- 0 until 360 by 45) {
+      val car = new SprungCar(ground)
+      val way = Placement.turn(Math.toRadians(degrees)).axisZ
+      car.jump(Placement.at(house.foot.x - way.x * 14, 1000, house.foot.z - way.z * 14, yaw = Math.toRadians(degrees)))
+      for (_ <- 0 until 240 * 5) car.step(gas = 1, wheel = 0, dt = 1.0 / 240)
+      assert(box.distance(new Envelope(new Coordinate(car.place.x, car.place.z))) > 0.3, s"$degrees: ${car.place}")
+    }
+  }
+
+  cardTest("drive: with a key held the car goes along its street among the others, and the camera behind it") { card =>
+    val region = SketchedRegion.withAll
+    val folder = Files.createTempDirectory("prostor-small").nn
+    val sky = new ScenerySky(region.middle, startHour = 12)
+    val run = new HeadlessRun(120, script = (_, input) => input.keys.set(GLFW_KEY_W, isDown = true))
+    try Using.resource(new ProstorApp("test", 640, 360, run, environment = sky.environment, validation = VulkanValidation.Core, card = sameAs(card), cache = folder, types = Scenery.types, sceneLimits = Scenery.limits)) { app =>
+      val start = startOn(region, None)
+      playDrive(app, region, sky, start)
+      val car = app.scene.node("car").places(0).pose
+      val gone = car.origin - start.pose.origin
+      assert(Math.hypot(gone.x, gone.z) > 4 && car.axisY.y > 0.95, s"${car.origin} from ${start.pose.origin}")
+      assert(isRed(app.pixel(320, 215).radiance))
+    } finally TestFolders.delete(folder)
+  }
+
   cardTest("evening: the space bar makes the box jump, the arrows push it, and it is seen between lanterns that have no file") { card =>
     val run = new HeadlessRun(40, script = { (frame, input) =>
       input.keys.set(GLFW_KEY_SPACE, isDown = frame == 5)
@@ -41,6 +155,19 @@ class ExamplesSuite extends ExampleTests {
       playEvening(app, sky, models = Path.of("no such folder"))
       val box = app.scene.node("box").places(0).pose.origin
       assert(box.x > 1 && box.y > 1)
+    }
+  }
+
+  cardTest("hills: 300 km of them are there in the first frame, as high as their function says, near by and far away") { card =>
+    Using.resource(new ProstorApp("test", 480, 270, new HeadlessRun(2), validation = VulkanValidation.Core, card = sameAs(card), cache = null, sceneLimits = _ => SceneLimits(geometryBytes = 400 << 20))) { app =>
+      playHills(app)
+      val land = new HillLand(hasForms = false)
+      val (near, far) = (app.pixel(240, 260), app.pixel(240, 140))
+      for (seen <- Seq(near, far)) {
+        val place = seen.place.nn
+        assert(Math.abs(place.y - land.height(place.x, place.z)) < 2 + seen.distance / 100, seen)
+      }
+      assert(near.distance < 2000 && far.distance > 5000, s"$near, $far")
     }
   }
 

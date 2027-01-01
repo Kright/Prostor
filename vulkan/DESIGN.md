@@ -453,7 +453,8 @@ frames.frame { list =>
 - **A frame seen without a window**: `VulkanPng.save(shown.whole, Path.of("frame.png"))` between frames, by the owner of the queue; `Rgba8`, one mip of one layer.
 - `VulkanReadback.ready` never waits, null until done. A query inside a multiview pass takes as many places as there are views: the stamps of a pass are outside it, and a
   `scope` inside any pass is refused. Trap: llvmpipe takes the second of two stamps in a row after the drawing that follows, so the time of a pass that opens a scope
-  may be below 0 there.
+  may be below 0 there. Trap: Mesa's driver for Intel (25.2.8) forgets to leave multiview at the end of a pass, so each stamp after it writes zeros into the places behind its own:
+  stamps are numbered in the order of writing, where those places are of stamps to come, and a pool has room behind its last one.
 - **Errors** name the pass and the object by label and say what to do; tests check the text. Messages of validation are thrown by the submit after the call.
 - **Validation** is set by `VK_EXT_layer_settings`: `validate_sync`, `syncval_shader_accesses_heuristic`, `enable_message_limit = false` (else an id is cut after 10).
   `VulkanValidation.GpuAssisted`, slow, finds addresses out of bounds. Only the ids of the layer about itself are not thrown. Tests of barriers are cancelled if `instance.layerVersion` is below 1.4.370.

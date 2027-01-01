@@ -1,6 +1,7 @@
 package me.kright.prostor.nature
 
 import me.kright.gametools.flatarray.FlatArray
+import me.kright.gametools.mathutil.MathUtil.smoothStep
 import me.kright.gametools.pga3d.Pga3dPoint
 import me.kright.gametools.pga3d.geom.Pga3dAABB
 import me.kright.prostor.engine.camera.FlyingCamera
@@ -10,6 +11,7 @@ import me.kright.prostor.sky.{Clouds, CloudsDetail, EarthSky, SkyClock}
 
 import java.lang.foreign.Arena
 import scala.collection.immutable.ArraySeq
+import scala.collection.mutable.ArrayBuffer
 import scala.util.Using
 
 class NatureReadmeSuite extends NatureTests {
@@ -119,6 +121,16 @@ class NatureReadmeSuite extends NatureTests {
     assert(Land.of(hills, water = -10).height(100, 100) == hills.height(100, 100))
   }
 
+  test("plots of a land") {
+    val hills = Land(Lands.hills(high = 40, seed = 5))
+    val outline = Array.tabulate(48)(i => Pga3dPoint(300 + 80 * Math.cos(i * Math.PI / 24), 0, 80 * Math.sin(i * Math.PI / 24)))
+    val apron = Plot.rectangle(-60, 200, 60, 320)
+    val quarry = new Plot(outline, height = (x, z) => 20 - 0.3 * Math.max(0, 80 - Math.hypot(x - 300, z)))
+    val site = hills.withPlots(apron, quarry)
+    assert(site.height(0, 250) == hills.height(0, 250) && site.height(300, 0) == -4 && site.heightAround(300, 0) == hills.height(300, 0))
+    assert(apron.border(0).length == 480 && apron.fromBorder(0, 210) == -10)
+  }
+
   test("a road over hills, a track with tilt, a runway") {
     val valley = Land(Lands.hills(high = 40, seed = 5)).withRoads(Road.dirt(Array(Pga3dPoint(0, 0, 0), Pga3dPoint(90, 0, 40), Pga3dPoint(200, 0, 0))))
     assert(valley.roadLines(0).length > 200)
@@ -192,7 +204,22 @@ class NatureReadmeSuite extends NatureTests {
       val plane = Pga3dPoint(80, birches.height(80, 0) + 5, 0)
       var isCrash = false
       woods.near(plane.x, plane.z, radius = 8)(tree => if (plane.y < tree.place.y + tree.height) isCrash = true)
-      assert(isCrash)
+      val onServer = new WoodsPlan(birches, woods.look)
+      val drawn, found = ArrayBuffer.empty[(Pga3dPoint, PlantKind)]
+      woods.near(80, 0, radius = 60)(tree => drawn += ((tree.place, tree.kind)))
+      onServer.near(80, 0, radius = 60)(tree => found += ((tree.place, tree.kind)))
+      assert(isCrash && drawn.size > 50 && drawn == found)
+      val beech = PlantKind.oak.copy(name = "beech", height = 20, leafColor = LinearColor(0.060, 0.102, 0.028), barkColor = LinearColor(0.16, 0.15, 0.14))
+      val hill = WoodsLook(kinds = ArraySeq(beech -> 3.0, PlantKind.oak -> 1.0, PlantKind.pine -> 1.0, PlantKind.spruce -> 2.0),
+        shareAt = (kind, x, z, at) =>
+          if (kind == PlantKind.pine) smoothStep(150, 50, Math.hypot(x - 400, z))
+          else if (kind == PlantKind.spruce) smoothStep(100, 160, at.height)
+          else smoothStep(160, 100, at.height),
+        tallAt = (kind, x, z, at) => 1.1 - 0.5 * smoothStep(150, 250, at.height))
+      var beeches, pines = 0
+      new WoodsPlan(birches, hill).near(400, 0, radius = 200)(tree => if (tree.kind == beech) beeches += 1 else if (tree.kind == PlantKind.pine) pines += 1)
+      assert(beeches > 500 && pines > 50)
+      woods.look = WoodsLook.belts(foot = 0, top = 285, water = 0)
       woods.look = woods.look.copy(spacing = 9)
       val box = Pga3dAABB(Pga3dPoint(-15, 0, -15), Pga3dPoint(15, 0, 15))
       val camp = Scatter(birches, spacing = 6, seed = 4)(box)(point => if (point.cover == 0) 0.5 else 0)

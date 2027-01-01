@@ -2,6 +2,7 @@ package me.kright.prostor.nature
 
 import me.kright.gametools.pga3d.Pga3dPoint
 import me.kright.prostor.engine.camera.FlyingCamera
+import me.kright.prostor.nature.plant.CrownTile
 
 import scala.collection.immutable.ArraySeq
 
@@ -39,5 +40,25 @@ import scala.collection.immutable.ArraySeq
     told(s"height $where")((x, z) => gorge.height(0.05 * x, across * z))
     told(s"floor $where")((x, z) => gorge.floor(0.05 * x, 0, across * z))
   }
+  val town = Array.tabulate(500)(i => Pga3dPoint(400 * Math.cos(i * Math.PI / 250), 0, 300 * Math.sin(i * Math.PI / 250)))
+  for ((name, plot) <- Seq("4 corners" -> Plot.rectangle(-300, -200, 300, 200), "500" -> new Plot(town), "a ribbon of 8 km" -> Ribbon.plot))
+    told(s"border of a plot, $name")((x, z) => Math.clamp(plot.fromBorder(x, z, within = 12), -12.0, 12.0))
+  // a block of 52 m is asked for once
+  for ((name, look) <- Seq("as it is" -> WoodsLook(), "by belts" -> WoodsLook.belts(foot = 0, top = 285, water = 0))) {
+    val rounds = for (round <- 0 until 12) yield {
+      val plan = new WoodsPlan(land, look)
+      val began = System.nanoTime()
+      for (i <- 0 until 900) plan.near(-780 + 52 * (i % 30) + 26, -780 + 52 * (i / 30) + 26, radius = 1)(tree => sum += tree.height)
+      (System.nanoTime() - began) / 1e3 / 900
+    }
+    println(f"${s"a new block of a wood $name"}%-32s ${rounds.min}%.0f")
+  }
+  val belts = new WoodsPlan(land, WoodsLook.belts(foot = 0, top = 285, water = 0))
+  val tiles = for (i <- 0 until 60) yield {
+    val began = System.nanoTime()
+    new CrownTile(belts, column = i % 2 - 1, row = i / 2 % 2 - 1).run()
+    (System.nanoTime() - began) / 1e3
+  }
+  println(f"${"a tile of the crowns by belts"}%-32s ${tiles.min}%.0f")
   println(s"checked $sum")
 }

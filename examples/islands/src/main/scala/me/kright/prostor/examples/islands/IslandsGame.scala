@@ -4,7 +4,7 @@ import me.kright.gametools.mathutil.MathUtil
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint, Pga3dVector}
 import me.kright.prostor.engine.*
 import me.kright.prostor.engine.panel.LoadingPanel
-import me.kright.prostor.examples.sounds.{DemoSound, Gamepad, KeyList, WavRun}
+import me.kright.prostor.examples.sounds.{DemoSound, KeyList, WavRun}
 import me.kright.prostor.view.{LineColor, Viewpoint}
 import me.kright.prostor.light.LightGlsl
 import me.kright.prostor.model.Placement
@@ -72,8 +72,7 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
                         val sound: DemoSound | Null = null) {
   val race = new Race(ground)
   val hands = new Hands
-  private val pad = new Gamepad
-  val camera = new PlaneCamera(app, ground, pad)
+  val camera = new PlaneCamera(app, ground)
   val time = new WorldTime
   private val world = new IslandsWorld(app, sky, ground, race)
   val trail = new PlaneTrail(smoke, ground, isWeak = !app.device.physical.discrete)
@@ -84,7 +83,7 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
   /** where the menu has gone to last; null for the race as it began */
   var sight: Sight | Null = null
   val comparisons = new Comparisons(app, this, sky)
-  private val menu = new DemoMenu(app, this, sky, pad)
+  private val menu = new DemoMenu(app, this, sky)
   private val heard = if (sound == null) null else new PlaneSound(sound.world, ground)
   val eye = new AppEye(app)
   private val pace = new AppPace(app)
@@ -126,7 +125,6 @@ final class IslandsGame(app: ProstorApp, sky: EarthSky, smoke: Smoke, val ground
   private def stickOfDemo(): Stick = if (fieldPilot != null) fieldPilot.nn.stick(race.flight) else Pilot.stick(race.flight, race.wayAhead, throttle = 0.9)
 
   private def readInput(): Unit = {
-    pad.read(app.input)
     menu.draw()
     if (desk != null) desk.keep()
     val input = app.input

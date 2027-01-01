@@ -29,21 +29,22 @@ object MaterialType {
    *                    a colour that is only here is missing in reflections by rays
    *  @param uses       pieces that both texts stand on
    *  @param isTraced   it mirrors the world and not only the sky, where the scene has rays
+   *  @param surfaceUses pieces of `surface` alone: with `dFdx` in them, which no vertex has
    *  @param parameters see [[MaterialParameters.of]] */
   inline def apply[P](name: String, surface: String, movement: VertexMovement | Null = null, uses: ArraySeq[GlslPiece] = ArraySeq.empty,
-                      isTraced: Boolean = false)
+                      isTraced: Boolean = false, surfaceUses: ArraySeq[GlslPiece] = ArraySeq.empty)
                      (parameters: (MaterialSlot, String => GpuTexture) => P)
                      (using struct: GpuStruct[P]): MaterialType[P] = {
     val changesPush: GpuStruct[RecordChangesPush[P]] = GpuStruct.derived
-    of(name, surface, movement, uses, isTraced, new MaterialParameters[P](struct, changesPush, parameters, (value, to) => GpuStruct.write[P](value, to, offset = 0)))
+    of(name, surface, movement, uses, isTraced, surfaceUses, new MaterialParameters[P](struct, changesPush, parameters, (value, to) => GpuStruct.write[P](value, to, offset = 0)))
   }
 
-  def of[P](name: String, surface: String, movement: VertexMovement | Null, uses: ArraySeq[GlslPiece], isTraced: Boolean, parameters: MaterialParameters[P]): MaterialType[P] = {
+  def of[P](name: String, surface: String, movement: VertexMovement | Null, uses: ArraySeq[GlslPiece], isTraced: Boolean, surfaceUses: ArraySeq[GlslPiece], parameters: MaterialParameters[P]): MaterialType[P] = {
     val struct = parameters.struct
     val own = new GlslPiece(s"$name, own", ArraySeq(struct),
       s"layout(buffer_reference, std430, buffer_reference_align = ${struct.kind.align}) readonly buffer OwnAt { ${struct.kind.glsl} at[]; };\n",
       SceneGlsl.push)
-    val surfaceText = new GlslPiece(name, ArraySeq.empty, surface, (SceneGlsl.surface +: own +: uses)*)
+    val surfaceText = new GlslPiece(name, ArraySeq.empty, surface, (SceneGlsl.surface +: own +: (uses ++ surfaceUses))*)
     val surfaceOf = new GlslPiece(s"after $name", ArraySeq.empty,
       "Surface surfaceOf(SurfacePoint at, MaterialRow row) { return surface(at, row, OwnAt(push.own).at[row.own]); }", surfaceText)
     val movedPlace = if (movement == null) SceneGlsl.unmoved

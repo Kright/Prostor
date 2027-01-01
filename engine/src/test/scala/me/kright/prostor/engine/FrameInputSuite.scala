@@ -34,6 +34,23 @@ class FrameInputSuite extends GlfwSuite {
     }
   }
 
+  test("a button of a gamepad was pressed in the frame it goes down, and is down as long as it is held") {
+    val input = new FrameInput
+    val start = 1 << GLFW_GAMEPAD_BUTTON_START
+    assert(input.pad.axis(GLFW_GAMEPAD_AXIS_LEFT_X) == 0 && !input.pad.isConnected)
+    val seen = for (buttons <- ArraySeq(0, start, start, 0)) yield {
+      input.begin()
+      input.pad.hold(buttons, Map(GLFW_GAMEPAD_AXIS_LEFT_X -> 1.0))
+      (input.pad.wasPressed(GLFW_GAMEPAD_BUTTON_START), input.pad.isDown(GLFW_GAMEPAD_BUTTON_START))
+    }
+    assert(seen == ArraySeq((false, false), (true, true), (false, true), (false, false)))
+    assert(input.pad.axis(GLFW_GAMEPAD_AXIS_LEFT_X) == 1)
+
+    input.pad.hold(start)
+    input.begin()
+    assert(input.pad.isDown(GLFW_GAMEPAD_BUTTON_START) && !input.pad.wasPressed(GLFW_GAMEPAD_BUTTON_START), "it is held on")
+  }
+
   test("an axis is 1 by one key and -1 by the other, 0 by both, by none and while the keys are taken") {
     val input = new FrameInput
     def axis: Double = input.axis(plus = GLFW_KEY_D, minus = GLFW_KEY_A)
@@ -78,6 +95,7 @@ class FrameInputSuite extends GlfwSuite {
 
   test("files that are dropped have their place, though the mouse was never let in: the program that drags them holds it") {
     withTwoWindows { (left, right) =>
+      assume(glfwGetPlatform() != GLFW_PLATFORM_WAYLAND, "Wayland tells the place some frames later")
       val input = new FrameInput
       GlfwTestInput.move(right, 10, 20)
       GlfwTestInput.drop(right, "/tmp/car.glb")

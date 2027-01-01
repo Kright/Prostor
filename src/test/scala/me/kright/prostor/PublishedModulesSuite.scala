@@ -10,10 +10,18 @@ class PublishedModulesSuite extends AnyFunSuite {
   private val published = modules.filter(module => module.isPublished)
 
   test("only the modules named here are published") {
-    val named = Vector("acoustics", "acousticsLinux", "acousticsWindows", "engine", "glfw", "glsl", "gltf", "imgui", "importer", "inspector", "ktxLinux", "ktxWindows", "light", "loading", "model", "monitors", "natives", "nature", "raytracing",
-      "remote", "scene", "scenefile", "sky", "smoke", "sound", "stars", "text", "tone", "tracks", "view", "voices", "vulkan")
+    val named = Vector("acoustics", "acousticsLinux", "acousticsWindows", "engine", "glfw", "glsl", "gltf", "imgui", "importer", "inspector", "ktxLinux", "ktxWindows", "light", "loading", "model", "monitors", "natives", "nature", "osm", "raytracing",
+      "region", "remote", "scene", "scenefile", "scenery", "sky", "smoke", "sound", "stars", "text", "tone", "tracks", "view", "voices", "vulkan")
 
     assert(published.map(_.name).sorted == named)
+  }
+
+  test("what is sent out is sent by `publish` or `publishSigned`, which both ask for `publish / skip`; the other two that a module may allow stay on the computer") {
+    val sent = """sbt --batch (\w+)""".r.findAllMatchIn(Files.readString(Path.of(".github/workflows/publish.yml"))).map(_.group(1).nn).toSet
+    val allowed = """(\w+) / skip := false""".r.findAllMatchIn(Files.readString(Path.of("build.sbt"))).map(_.group(1).nn).toSet
+
+    assert(sent == Set("publishLocal", "publish", "publishSigned", "sonaUpload"))
+    assert(allowed == Set("publishLocal", "publishM2"))
   }
 
   test("nothing in `examples` is published, and nothing that is published stands on it") {

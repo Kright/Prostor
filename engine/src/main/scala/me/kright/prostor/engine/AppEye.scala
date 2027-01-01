@@ -7,7 +7,7 @@ import scala.collection.immutable.ArraySeq
 
 /** The picture of an app as an eye sees it: glare, the colours of day and night, and an exposure that comes to the light by [[follow]], at once at the
  * start and after a [[jump]]. What a player may choose of it is `app.settings.eye`; the rest is set here. Closed with the app. */
-final class AppEye(app: ProstorApp) {
+final class AppEye(val app: ProstorApp) {
   import app.given
 
   val adaptation: EyeAdaptation = new EyeAdaptation

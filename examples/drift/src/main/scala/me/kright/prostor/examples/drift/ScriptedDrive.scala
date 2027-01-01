@@ -1,7 +1,6 @@
 package me.kright.prostor.examples.drift
 
-import me.kright.prostor.engine.FrameInput
-import me.kright.prostor.examples.sounds.Gamepad
+import me.kright.prostor.engine.{FrameInput, Gamepad}
 import me.kright.prostor.examples.town.Town
 import me.kright.prostor.model.Placement
 import me.kright.prostor.sound.{SoundRecording, SoundWorld}

@@ -35,6 +35,7 @@ Not modules: nobody has asked for the cameras or the handles alone.
 | `ShadersChange`, `SettingsChange` | takes the app from one set of texts to another; from one set of settings |
 | `HeadlessRun` | what a run without a window does and leaves behind |
 | `ShownPixels` | what a window shows, on its way into memory |
+| `Gamepad`, `MenuPad` | the first gamepad by the names of its buttons, a part of `FrameInput`; it leads a menu of ImGui |
 | `LoadingPanel` | how far all is that is made beside the loop, in a panel |
 | `LoopWatch` | how long the system waits for an answer, and where the loop stands. No device |
 | `MemoryWatch` | tells that the card is full |

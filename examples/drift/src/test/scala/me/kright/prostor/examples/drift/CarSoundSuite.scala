@@ -6,7 +6,7 @@ import me.kright.prostor.acoustics.*
 import me.kright.prostor.examples.town.RoadSurface
 import me.kright.prostor.model.{Placement, SolidMesh}
 import me.kright.prostor.sound.*
-import me.kright.prostor.voices.{EngineSound, EngineVoice, RoadSound, TyreSound, TyreVoice}
+import me.kright.prostor.voices.*
 import org.scalatest.funsuite.AnyFunSuite
 
 import java.lang.foreign.Arena
@@ -56,8 +56,9 @@ class CarSoundSuite extends AnyFunSuite {
   }
 
   /** half a minute's driver, whose sound may be led otherwise */
-  private def drive(seconds: Double)(follow: (Int, SlidingCar, CarSound, Pga3dMotor) => Unit): SoundRecording = {
+  private def drive(seconds: Double, muted: String*)(follow: (Int, SlidingCar, CarSound, Pga3dMotor) => Unit): SoundRecording = {
     val world = new SoundWorld
+    world.settings = muted.foldLeft(world.settings)(_.withVolume(_, 0))
     val sound = new CarSound(world, new Gearbox, (_, _) => RoadSurface.Asphalt)
     val car = new SlidingCar
     val input = new me.kright.prostor.engine.FrameInput
@@ -189,35 +190,37 @@ class CarSoundSuite extends AnyFunSuite {
     for (change <- changes) assertNoClick(recording, change / 60.0)
   }
 
-  test("in the seat the wind is silent up to 75 km/h, 17 dB under the tyres at 100, to the ear, and catches up with them by 140") {
-    // 144 km/h, near the most it does
-    val from = 40.0
-    val seen = ArrayBuffer[Double]()
-    /** @param heard the only bus that is
-     * @return a car that rolls ever slower on asphalt */
-    def rolling(heard: String): SoundRecording = {
-      val world = new SoundWorld
-      world.settings = CarSound.buses.filter(bus => bus != "master" && bus != heard).foldLeft(world.settings)(_.withVolume(_, 0))
-      val sound = new CarSound(world, new Gearbox, (_, _) => RoadSurface.Asphalt)
-      val car = new SlidingCar
-      while (car.velocity.norm < from) car.step(DriverControls(throttle = 1, brake = 0, right = 0, isLocked = false), 1.0 / 240)
-      seen.clear()
-      SoundRecording.of(world, frames = 60 * 60, dt = 1.0 / 60) { (_, dt) =>
-        for (_ <- 0 until 4) car.step(DriverControls.none, dt / 4)
-        seen += car.velocity.norm * 3.6
-        sound.gearbox.step(car.driven, car.throttle, dt)
-        sound.follow(car, car.pose(1), car.seat(1), DriftView.seat, dt)
-      }
+  /** dB(A) of one bus of a car that holds its speed on asphalt, as of a sound ahead of who listens */
+  private def rollingDb(bus: String, kmh: Double, view: DriftView, tuning: CarTuning = CarTuning()): Double = {
+    // so low that nothing is turned down for being loud
+    val volume = 0.1
+    val world = new SoundWorld
+    world.settings = CarSound.buses.filter(_ != "master").foldLeft(world.settings)((settings, it) => settings.withVolume(it, if (it == bus) volume else 0))
+    val sound = new CarSound(world, new Gearbox, (_, _) => RoadSurface.Asphalt, tuning)
+    val car = new SlidingCar
+    def step(): Unit = car.step(DriverControls.none.copy(throttle = Math.clamp((kmh / 3.6 - car.velocity.norm) * 0.6 + 0.12, 0, 1)), 1.0 / 240)
+    for (_ <- 0 until 240 * 40) step()
+    val recording = SoundRecording.of(world, frames = 60 * 6, dt = 1.0 / 60) { (_, dt) =>
+      for (_ <- 0 until 4) step()
+      sound.gearbox.step(car.driven, car.throttle, dt)
+      val pose = car.pose(1)
+      sound.follow(car, pose, if (view == DriftView.seat) car.seat(1) else Placement.at(pose.origin.x, 1.8, pose.origin.z - 6).pose, view, dt)
     }
-    val (wind, tyres) = (EngineHearing.weighted(rolling("wind").left), EngineHearing.weighted(rolling("tyres").left))
-    def over(speed: Double): Double = {
-      val middle = seen.indexWhere(_ < speed) * SoundBlock.rate / 60
-      def power(samples: Array[Double]) = samples.slice(middle - SoundBlock.rate / 2, middle + SoundBlock.rate / 2).map(it => it * it).sum
-      10 * Math.log10(power(wind) / power(tyres))
+    val power = Seq(recording.left, recording.right).map(EngineHearing.weighted(_).drop(SoundBlock.rate).map(it => it * it)).map(it => it.sum / it.length).sum
+    10 * Math.log10(power) + 3 - 20 * Math.log10(volume) + world.fullScaleDb
+  }
+
+  test("at 50, 100 and 150 km/h wind and tyres are as loud in the seat as in an open car, and behind it the tyres as outside; the wind may be turned down") {
+    def assertLevels(bus: String, view: DriftView, real: (kmh: Double, db: Double)*): Unit = for (it <- real) {
+      val found = rollingDb(bus, it.kmh, view)
+      info(f"$view, $bus at ${it.kmh}%.0f km/h: $found%.1f dB(A)")
+      assert(Math.abs(found - it.db) < 1.5)
     }
-    val found = Seq(70.0, 80.0, 90.0, 100.0, 110.0, 120.0, 130.0, 140.0).map(speed => (speed, over(speed))).toMap
-    info(found.toSeq.sorted.map((speed, db) => f"$speed%.0f: $db%.1f").mkString("dB over the tyres at ", ", ", ""))
-    assert(found(70) < -100 && Math.abs(found(100) + 17) < 1.5 && found(140) > -3)
+    assertLevels("wind", DriftView.seat, (50, 71.5), (100, 85), (150, 93))
+    assertLevels("tyres", DriftView.seat, (50, 70.5), (100, 79.5), (150, 84.8))
+    assertLevels("tyres", DriftView.behind, (50, 74.7), (100, 83.8), (150, 89))
+    val calm = CarTuning(wind = WindSound(levelDb = WindSound().levelDb - 12))
+    assert(Math.abs(rollingDb("wind", 100, DriftView.seat) - rollingDb("wind", 100, DriftView.seat, calm) - 12) < 0.5)
   }
 
   test("the needle of the dial tells the turns that are heard, and swings at a change of gear, by no jump") {
@@ -240,18 +243,20 @@ class CarSoundSuite extends AnyFunSuite {
     assert(apart < 400, s"$apart turns between the eye and the ear")
   }
 
-  test("another view, a pause and a start from another place do not click; the seat of an open car is as bright as the camera behind") {
-    val recording = drive(seconds = 7) { (frame, car, sound, head) =>
+  test("another view, a pause and a start from another place do not click; the engine is as bright in the seat of an open car as at the camera behind") {
+    def recorded(muted: String*): SoundRecording = drive(seconds = 7, muted*) { (frame, car, sound, head) =>
       val view = if (frame < 120 || frame >= 300) DriftView.behind else if (frame < 240) DriftView.seat else DriftView.aside
       val pose = if (frame < 360) car.pose(1) else (Placement.at(300, 0, 0) * Placement(car.pose(1))).pose
       val dt = if (frame >= 180 && frame < 210) 0 else 1.0 / 60
       sound.gearbox.step(car.driven, car.throttle, dt)
       sound.follow(car, pose, if (view == DriftView.seat) Placement.at(car.pose(1).origin.x, 1, car.pose(1).origin.z).pose else head, view, dt)
     }
+    val recording = recorded()
     for (event <- Seq(2.0, 3.0, 3.5, 4.0, 5.0, 6.0)) assertNoClick(recording, event)
+    val engine = recorded("tyres", "wind")
     def sharpness(from: Double, to: Double): Double = {
-      val all = corners(recording).slice((100 * from).toInt, (100 * to).toInt)
-      all.sum / all.length / Math.pow(10, recording.levelDb(from, to) / 20)
+      val all = corners(engine).slice((100 * from).toInt, (100 * to).toInt)
+      all.sum / all.length / Math.pow(10, engine.levelDb(from, to) / 20)
     }
     info(f"${sharpness(2.1, 2.9) / sharpness(1.1, 1.9)}%.2f")
     assert(sharpness(2.1, 2.9) > 0.8 * sharpness(1.1, 1.9))
@@ -284,18 +289,42 @@ class CarSoundSuite extends AnyFunSuite {
     }
   }
 
-  test("tyres are heard beside the engine and do not drown it, in the seat and behind") {
-    for (view <- Seq(DriftView.seat, DriftView.behind)) {
-      def of(muted: String*): SoundRecording = {
-        val world = new SoundWorld
-        world.settings = muted.foldLeft(world.settings)(_.withVolume(_, 0))
-        ScriptedDrive.record(world, view)
-      }
-      val (engine, tyres) = (of("tyres", "wind"), of("engine", "wind"))
-      val under = for ((from, to) <- Seq((2.5, 8.0), (14.0, 20.0))) yield engine.levelDb(from, to) - tyres.levelDb(from, to)
-      info(f"$view: ${under.head}%.1f dB under it as it pulls, ${under.last}%.1f as it slides")
-      assert(under.forall(db => db > 1 && db < 9))
+  test("in the seat the tyres are heard beside the engine in the streets and do not drown it") {
+    def of(muted: String*): SoundRecording = {
+      val world = new SoundWorld
+      world.settings = muted.foldLeft(world.settings)(_.withVolume(_, 0))
+      ScriptedDrive.record(world, DriftView.seat)
     }
+    val (engine, tyres) = (of("tyres", "wind"), of("engine", "wind"))
+    val under = for ((from, to) <- Seq((2.5, 8.0), (14.0, 20.0))) yield engine.levelDb(from, to) - tyres.levelDb(from, to)
+    info(f"${under.head}%.1f dB under it as it pulls, ${under.last}%.1f as it slides")
+    assert(under.forall(db => db > 1 && db < 9))
+  }
+
+  test("a fast ride leans on the exposure and not on the limiter, a stand and a slow ride on neither, and another view is no jump that hurts") {
+    val seconds = 24
+    def ride(view: Int => DriftView): (heard: SoundRecording, limited: Int) = {
+      val world = new SoundWorld
+      val sound = new CarSound(world, new Gearbox, (_, _) => RoadSurface.Asphalt)
+      val car = new SlidingCar
+      var limited = 0
+      val heard = SoundRecording.of(world, frames = 60 * seconds, dt = 1.0 / 60) { (frame, dt) =>
+        for (_ <- 0 until 4) car.step(DriverControls.none.copy(throttle = if (frame >= 120) 1 else 0), dt / 4, sound.gearbox.speed)
+        sound.gearbox.follow(car, dt)
+        val pose = car.pose(1)
+        val now = view(frame / 60)
+        sound.follow(car, pose, if (now == DriftView.seat) car.seat(1) else Placement.at(pose.origin.x, 1.8, pose.origin.z - 6).pose, now, dt)
+        limited = Math.max(limited, "the limiter takes ([0-9]+)".r.findFirstMatchIn(world.report).fold(0)(_.group(1).nn.toInt))
+      }
+      (heard = heard, limited = limited)
+    }
+    val (seat, behind) = (ride(_ => DriftView.seat), ride(_ => DriftView.behind))
+    def apart(from: Double, to: Double): Double = seat.heard.levelDb(from, to) - behind.heard.levelDb(from, to)
+    val steps = (0 until seconds).map(second => apart(second, second + 1))
+    info(f"the limiter takes ${seat.limited} dB in the seat, ${behind.limited} behind; an idle is at ${seat.heard.levelDb(0.5, 2)}%.1f and ${behind.heard.levelDb(0.5, 2)}%.1f dB, the end at ${seat.heard.levelDb(20)}%.1f and ${behind.heard.levelDb(20)}%.1f")
+    info(steps.map(db => f"$db%.1f").mkString("the seat over the view behind, by the second: ", ", ", ""))
+    assert(Seq(seat, behind).forall(_.limited <= 1) && steps.forall(Math.abs(_) < 9))
+    assert(Seq(seat, behind).forall(it => it.heard.levelDb(0.5, 2) > -36 && it.heard.levelDb(20) < -10))
   }
 
   test("no hiss lies over the car: 6 to 16 kHz is far under 1 to 3, behind it and in its seat, by speakers and in headphones") {
@@ -327,9 +356,7 @@ class CarSoundSuite extends AnyFunSuite {
     def share(prepare: SoundWorld => Unit): Double = (0 until 2).map { _ =>
       val world = new SoundWorld
       prepare(world)
-      val before = System.nanoTime()
-      ScriptedDrive.record(world, DriftView.behind)
-      100 * (System.nanoTime() - before) / 1e9 / ScriptedDrive.seconds
+      100 * ProcessorTime.of(ScriptedDrive.record(world, DriftView.behind)) / ScriptedDrive.seconds
     }.last
 
     val alone = share(_ => ())
@@ -344,14 +371,14 @@ class CarSoundSuite extends AnyFunSuite {
     }
     assert(alone < 30)
 
-    val ns = ArrayBuffer[Long]()
+    val times = ArrayBuffer[Double]()
     drive(seconds = 30) { (_, car, sound, head) =>
-      val from = System.nanoTime()
-      sound.gearbox.step(car.driven, car.throttle, 1.0 / 60)
-      sound.follow(car, car.pose(1), head, DriftView.behind, 1.0 / 60)
-      ns += System.nanoTime() - from
+      times += ProcessorTime.of {
+        sound.gearbox.step(car.driven, car.throttle, 1.0 / 60)
+        sound.follow(car, car.pose(1), head, DriftView.behind, 1.0 / 60)
+      }
     }
-    val us = ns.drop(ns.size / 2).sorted.apply(ns.size / 4) / 1000.0
+    val us = 1e6 * times.drop(times.size / 2).sorted.apply(times.size / 4)
     info(f"$us%.0f µs of the loop a frame")
     assert(us < 1000)
   }
@@ -385,25 +412,27 @@ class CarSoundSuite extends AnyFunSuite {
     assert(open.left.indices.forall(i => Math.abs(open.left(i) - plain.left(i)) < 1e-5))
   }
 
-  test("from the seat of the open car the street answers it, 6 dB louder than one hears it oneself; in the open and behind the car nothing is changed") {
+  test("from the seat of the open car the street answers the tyres as loud as they are outside, whatever the sills take; behind the car nothing is changed") {
     val none = DriverControls.none
     val street = new ScriptedDrive(8, Placement.at(5.2, 0, -127, yaw = 0.061), ArraySeq((from = 0.0, controls = none), (from = 2.0, controls = none.copy(throttle = 1))))
-    def drive(view: DriftView, hasWalls: Boolean, echoDb: Double): SoundRecording = Using.resource(new AcousticWorld(AcousticQuality.Usual, Ears.Speakers)) { acoustics =>
+    /** @param volume of the tyres: so low that nothing is turned down for being loud */
+    def drive(view: DriftView, hasWalls: Boolean, sillsDb: Double, volume: Double, muted: String*): SoundRecording = Using.resource(new AcousticWorld(AcousticQuality.Usual, Ears.Speakers)) { acoustics =>
       if (hasWalls) acoustics.add(TownWalls.mesh())
       val world = new SoundWorld
       world.space = acoustics
-      street.record(world, view, CarTuning(echoDb = echoDb))
+      world.settings = muted.foldLeft(world.settings.withVolume("tyres", volume))(_.withVolume(_, 0))
+      street.record(world, view, CarTuning(sillsDb = sillsDb))
     }
-    val open = drive(DriftView.seat, hasWalls = false, echoDb = 6)
-    assert(open.left.sameElements(drive(DriftView.seat, hasWalls = false, echoDb = 0).left))
-    val Seq(more, plain) = Seq(CarTuning().echoDb, 0.0).map { echoDb =>
-      val heard = drive(DriftView.seat, hasWalls = true, echoDb)
-      // what the car itself gives is the same to the bit: what is left are the walls
-      new SoundRecording(heard.left.zip(open.left).map(_ - _), heard.right.zip(open.right).map(_ - _)).levelDb(4, 8) - open.levelDb(4, 8)
+    /** what the car itself gives is the same to the bit with walls and without: what is left are they */
+    def heard(sillsDb: Double, volume: Double, muted: String*): (car: Double, walls: Double) = {
+      val (all, car) = (drive(DriftView.seat, hasWalls = true, sillsDb, volume, muted*), drive(DriftView.seat, hasWalls = false, sillsDb, volume, muted*))
+      (car = car.levelDb(4, 8), walls = new SoundRecording(all.left.zip(car.left).map(_ - _), all.right.zip(car.right).map(_ - _)).levelDb(4, 8))
     }
-    info(f"the street is $more%.1f dB under the car, $plain%.1f if it got what the seat hears")
-    assert(Math.abs(more - plain - 6) < 0.3 && more > -13 && more < -6)
-    assert(drive(DriftView.behind, hasWalls = true, echoDb = 6).left.sameElements(drive(DriftView.behind, hasWalls = true, echoDb = 0).left))
+    val (open, plain) = (heard(CarTuning().sillsDb, 0.1, "engine", "wind"), heard(0, 0.1, "engine", "wind"))
+    assert(Math.abs(open.walls - plain.walls) < 0.1 && Math.abs(plain.car - open.car - CarTuning().sillsDb) < 0.1)
+    val all = heard(CarTuning().sillsDb, 1)
+    info(f"the street is ${all.car - all.walls}%.1f dB under the car, that of the tyres ${open.car - open.walls}%.1f under them")
+    assert(drive(DriftView.behind, hasWalls = true, sillsDb = 6, volume = 1).left.sameElements(drive(DriftView.behind, hasWalls = true, sillsDb = 0, volume = 1).left))
   }
 
   test("behind a house of the town a car is dull, on its square it is not") {

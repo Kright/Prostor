@@ -5,14 +5,19 @@ import org.lwjgl.system.{Configuration, Platform}
 
 import java.io.IOException
 import java.net.URL
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption.{CREATE, WRITE}
 import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.{Files, Path}
 import java.util.Locale
+import java.util.concurrent.locks.LockSupport
 import scala.jdk.CollectionConverters.*
 
 /** Where natives are unpacked: into the caches of the user. In the common temporary folder another user of the machine could put a library
  * of their own before us, and it would be loaded. */
 object NativesFolder {
+  private inline val patienceNs = 3_000_000_000L
+
   /** for LWJGL, if the program has named no folder itself */
   private[natives] def useForLwjgl(): Unit = {
     val path = Configuration.SHARED_LIBRARY_EXTRACT_PATH
@@ -34,6 +39,21 @@ object NativesFolder {
     try Files.createDirectories(folder, ofOwner*) catch {
       case e: IOException => throw new IllegalStateException(s"no folder $folder for the natives of $library: name another one in -D$property", e)
     }
+  }
+
+  /** While no other process of those that ask is at it in this folder. The lock dies with its process. A folder without locks, or one that somebody holds for long, is no reason not to start: then it is done all the same. */
+  private[natives] def alone(folder: Path)(action: => Unit): Unit = {
+    val channel = try FileChannel.open(folder.resolve(".lock"), CREATE, WRITE) catch { case _: IOException => null }
+    try {
+      if (channel != null) waitFor(channel)
+      action
+    } finally if (channel != null) channel.close()
+  }
+
+  private def waitFor(channel: FileChannel): Unit = {
+    val until = System.nanoTime() + patienceNs
+    try while (channel.tryLock() == null && System.nanoTime() < until) LockSupport.parkNanos(1_000_000L)
+    catch { case _: IOException => () }
   }
 
   /** `linux/x64/org/lwjgl`, where the jars of natives for this system have them */

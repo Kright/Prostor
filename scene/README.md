@@ -84,19 +84,21 @@ val wetRoad = MaterialType("wet_road", """
 ```
 `types = ArraySeq(wetRoad)` of `ProstorApp` or `Scene` takes it; a material has `slot = MaterialSlot("wet_road", numbers, maps)`. Two: the example `islands`.
 ```scala signatures
-MaterialType(name, surface, movement = null, uses = ArraySeq.empty, isTraced = false, parameters)
+MaterialType(name, surface, movement = null, uses = ArraySeq.empty, isTraced = false, surfaceUses = ArraySeq.empty, parameters)   // surfaceUses: pieces with `dFdx`, which no vertex has
 VertexMovement(glsl, reach, movesShadow = true, givesHeight = false)  // `vec3 moved(VertexPoint at, Wet own)`, by `reach` metres; `inout`: colour too. givesHeight: hills of a flat mesh
 model.parameters(name, materialType): SceneParameters[P]  // `scene.change(road, Wet(level, puddles))`: 8 bytes, every frame if need be
 ```
 ```glsl
 struct SurfacePoint { vec3 place; vec3 normal; vec4 tangent; vec2 uv; vec4 color; vec3 toEye; ivec3 origin; bool front; };  // metres from `origin`
 struct Surface { vec3 color; float alpha; vec3 normal; float metallic; vec3 emission; float roughness; float occlusion; float transmission;
-                 float diffuseRoughness; float specular; float diffuseTransmission; vec3 diffuseTransmissionColor; bool polished; vec3 reflectsFrom; };  // last two: mirrors
+                 float diffuseRoughness; float specular; float diffuseTransmission; vec3 diffuseTransmissionColor; bool polished; vec3 reflectsFrom;  // these two: mirrors
+                 vec3 evenNormal; };
 struct VertexPoint { vec3 place; vec3 normal; vec2 uv; vec4 color; ivec3 origin; int object; };
 vec2 worldUv(SurfacePoint at, float metres);  // a texture tiled in x and z; metres: whole, or 1 / whole
 ```
 - **`sampled(own.map, uv)`** reads a map as its `Texture` says, never `textures[map]`.
 - **`s.alpha` is that of `baseColorMap`, of `Opaque` ones too**, as a mask of paint; colours far away are weighted by it. Else use a map of its own, `MapRole.Data`.
+- **Black specks by a lamp that shines along a surface** are relief of `s.normal` that leans away from it. Give `s.evenNormal`, the normal without that relief, and it is seen the less the lower the lamp. A `Material` with a normal map has none.
 - **What sways is drawn into the maps of shadows in each frame**, unless `movesShadow = false`.
 - **A live picture**, of a rear camera, is a `GpuTexture` in such parameters, with `1 / scale` beside it for cd/m².
 - A slot without its type is drawn as the standard one; `notes` says so.

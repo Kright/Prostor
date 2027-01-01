@@ -47,12 +47,9 @@ while (app.nextFrame()) {
   app.draw(viewpoint)
 }
 ```
-**A flight.** A part may have finer ones that replace it (not built), `finer`, passed by name: they are made only when needed, so the world may have no end:
+**A flight** over land that a function makes, 256 km and more: a `CellWorld`, which asks for small squares around the eye and for wide ones far away (`loading/README.md`):
 ```scala
-def ground(square: Square): WorldPart =
-  WorldPart(square.name, square.box, PartModel()(groundMesh(square, heights)),     // made on the executor
-    error = square.side / 500, finer = if (square.side > 500) square.quarters.map(ground) else ArraySeq.empty)
-world.add(ground(Square(x = 0, z = 0, side = 256_000)))           // 10 sizes, 500 m the finest
+new CellWorld(app.world, "hills 1", cells, CellForm.doubling(side = 500, most = 32_000), box = land.box)((cell, form) => ArraySeq(PartModel(middleOf(cell))(land.model(cell))))
 ```
 **An editor.** What is worked on stays, whole, and is made anew in place; the old one is shown until the new one stands:
 ```scala
@@ -62,7 +59,7 @@ if (yard.isChanged) part.remake()
 ```
 Before a race or after a jump a program waits as it likes: `world.isSettled` is true when nothing more is to come, and nothing is on its way for parts that were closed.
 
-Not taken: **callbacks** "a part has come": decision 25a. **A grid of tiles as the only form**: a track is a ribbon, a town a list, an editor one yard; a grid is a line of the program that makes parts.
+Not taken: **`finer` as a field of a part**, by name: each program would write the tree, the sea and the failures again. **Callbacks** "a part has come": decision 25a. **A grid of tiles as the only form**: a track is a ribbon, a town a list, an editor one yard; a grid is a line of the program that makes parts.
 **Physics through the streamer**: its radius and its data differ; a program reads the colliders of the same file by `app.work`.
 
 ## 3. What is loaded and what is thrown out
@@ -70,7 +67,7 @@ Not taken: **callbacks** "a part has come": decision 25a. **A grid of tiles as t
 **One number a part: its grain**, the metres that a pixel covers at the nearest point of its box: `distance × pixelAngle`. **A file is one on the card**, however many parts name it, as fine as the nearest of them needs. From the grain follows all:
 - an image needs the level whose texel is no smaller than the grain (the import writes how many metres a texel of each image takes, at the finest of its uses);
 - a mesh needs the version that `LodByError` would choose there, and those coarser;
-- a part gives way to its `finer` ones when its `error` is over the grain.
+- a square of a `CellWorld` gives way to finer ones by its distance alone, `until` metres of each form: what is right for a street is known to who made it, and no error of a net tells that.
 - A pixel of three displays is some 0.4 mrad, so a texel of 2 mm is needed within 5 m only: the finest level, 3/4 of an image, is seldom wanted at all.
 - **The distance is taken to the way ahead**: from the eye to where `forecast` leads in 2 s. At 80 m/s that is 160 m, and 100 MB come in 0.15 s.
 - **Two bounds, not one**: a level is asked for at its grain and may go at twice that, or things at the bound would come and go. Grains go in steps of √2, or each metre of the way would change some mesh.
@@ -89,7 +86,7 @@ Not taken: **feedback of the GPU about seen levels**: a frame or two late, and t
 - **Finer data make no new object.** The table of versions has a place and an offset for each version (`LodVersion`), so the row of a version that is not loaded draws the finest one that is.
   When it comes, the mesh gets a longer range, its rows are written and the old range is given back. Objects, the chosen LOD and shaders know nothing of it, and displays, mirrors, shadows and rays agree by themselves.
 - **An image gets finer by a new image**: all levels are copied to it, and the rows of its materials get its index. The old one dies by decision 3.
-- **A part stays until all its `finer` ones are there**, and comes back before they go. The change is at once, in one frame, and its error is under a pixel.
+- **A square stays until all finer ones in it are there**, and comes back before they go. The change is at once, in one frame. A coarser one is kept, hidden, as long as anything finer in it is there: with sides that double that is a third more than what is seen, and the way back is never waited for.
 - **What is late is seen as coarse, never as a hole**, but for a part that has nothing yet and no coarser one; `world.missing` counts those. A file that cannot be read is thrown by the next `follow`, or taken by `onFailure`; the rest of its part stands, and `part.remake()` tries again. A prepared one that is spoilt is made anew without a word.
 
 Not taken: **sparse images**: pages of 64 KB, binding by a queue, slow on some drivers; a new image costs a copy of 1/3 more. **A soft change to a finer image**: a number more in each material and a clamp in
@@ -185,7 +182,7 @@ Each is merged alone; **A**, **B**, **C** and **D** begin side by side.
 | C1, **built** | `world` in `bench` (`bench/README.md`, numbers in `bench/DESIGN.md`). **The numbers to beat**, whole prepared models within 600 m, are in a table of the latter, a row for each step | it runs with whole models, nothing is late, and after the jump all is there in 0.2 s | |
 | C2, **built** | `WorldStreamer`: parts, grain, forecast, limits, `arrived`, `left`, `isKept`, `remake` (`loading/README.md`) | **the goal: `world` with `heapBytes` of 3 GB, no frame over twice the median**, but for the jump. **Met** on a quiet machine: 17 ms the longest in the drive, 8 in the flight, 17 to 25 at the jump, of 8.3 (`bench/DESIGN.md`) | A1, B1, C1, C5 |
 | C3, **built** with C2 | the streamer asks for levels and not for whole models | the same drive in 3 GB with `coarser` = 1, nothing late: so it is, by 1.8 to 2.3 GB of ours | B2, C2 |
-| C4 | `finer` parts; an example of a flight | from 0 to 10 km up and down over 256 km, no hole and no frame over twice the median | C2 |
+| C4, **built** | `CellWorld` in `loading`, `sbt hills`, and `prostor-scenery` upon it | flights over 24 × 24 km up to 20 km high, with jumps to anywhere in it, with makers that are slow, fail or have nothing: no hole and nothing twice in any frame; some 1000 squares held in 60 km, 1400 in 300. Not measured: frames over twice the median | C2 |
 | C5, **built** | the grid of standing lamps on another thread, rows of lamps and maps kept on the GPU, `LampMaps.plan` through arrays (`light/DESIGN.md`, section 1) | a thousand lamps come among ten thousand within 1 ms of the loop: 0.5 when the JVM is warm, 3.7 in the first ones, it was 11.3; ten thousand that stand 0.3, it was 1.6 | C1 |
 | D1, **built** | Hi-Z in `prepass`, a setting (`scene/DESIGN.md`, section 4) | the same picture to the last bit; a scene with nothing hidden at most 0.3 ms more; measured on the Deck. **Not met**: `street-three` at least 0.8 ms less, it is 0.5 | |
 | E1 | the parabola, in the one function of places and in the culler | the edge of far ground meets the horizon of the sky from 10 km up; nothing changes within 1 km | C4 |

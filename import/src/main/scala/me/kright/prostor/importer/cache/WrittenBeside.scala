@@ -8,13 +8,15 @@ import java.util.concurrent.locks.LockSupport
 private[importer] object WrittenBeside {
   private inline val patienceNs = 1_000_000_000L
 
-  def apply(target: Path)(write: Path => Unit): Unit = {
+  /** @return what `write` has given back */
+  def apply[T](target: Path)(write: Path => T): T = {
     val written = target.resolveSibling(s"${target.getFileName}.${UUID.randomUUID}.tmp")
     Files.createDirectories(target.getParent)
     try {
-      write(written)
+      val result = write(written)
       val until = System.nanoTime() + patienceNs
       while (!isMoved(written, target, isLast = System.nanoTime() > until || Thread.currentThread().isInterrupted)) LockSupport.parkNanos(1_000_000L)
+      result
     } finally {
       Files.deleteIfExists(written)
     }

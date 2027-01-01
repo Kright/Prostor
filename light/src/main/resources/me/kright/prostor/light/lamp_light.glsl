@@ -16,7 +16,8 @@ vec3 lampLight(uvec2 light, Reflector r, vec3 place, vec3 triangle, vec3 pixelX,
       int number = lampOf(here, i);
       LampRow lamp = list.lamps.at[number];
       LampRay ray = lampRay(lamp, list.origin, place);
-      if (!(ray.share > 0.0 && (dot(r.normal, ray.towards) > 0.0 || letsThrough(r)))) continue;
+      vec3 normal = normalInLight(r, ray.towards);
+      if (!(ray.share > 0.0 && (dot(normal, ray.towards) > 0.0 || letsThrough(r)))) continue;
 
       float width = max(length(cross(pixelX, ray.towards)), length(cross(pixelY, ray.towards))) / ray.metres;
       vec3 lux = ray.share * candela(lamp, -ray.towards, width);
@@ -24,6 +25,7 @@ vec3 lampLight(uvec2 light, Reflector r, vec3 place, vec3 triangle, vec3 pixelX,
 
       // a lobe as wide as the lens is seen from here: its glint is no brighter than the lens
       Reflector seen = r;
+      seen.normal = normal;
       seen.alpha = min(sqrt(r.alpha * r.alpha + 0.25 * ray.lens / (ray.metres * ray.metres + ray.lens)), 1.0);
       vec3 sent = reflectedLight(seen, ray.towards);
       // glass away from the glint: a white wall sends 0.3

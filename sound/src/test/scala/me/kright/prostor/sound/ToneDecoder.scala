@@ -4,7 +4,8 @@ package me.kright.prostor.sound
  *
  * @param failsAt seconds */
 final class ToneDecoder(val rate: Int = 44100, val channels: Int = 2, seconds: Double = 0.5, piece: Int = 1152, failsAt: Double = Double.MaxValue) extends SoundDecoder {
-  private var next = 0
+  /** samples of each channel that it has given since its beginning */
+  @volatile var next = 0
   private val count = (seconds * rate).toInt
   @volatile var rewinds = 0
   @volatile var closes = 0

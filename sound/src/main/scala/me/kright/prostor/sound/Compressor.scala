@@ -17,6 +17,12 @@ final class Compressor(fromDb: Double = -30, ratio: Double = 3, byDb: Double = 6
   private var levelDb = -120.0
   private var gain = 0.0
 
+  /** it would need many times `attack` to find the level from silence, and be too loud until then */
+  override def takeOver(leaving: SoundEffect): Unit = leaving match {
+    case other: Compressor => levelDb = other.levelDb
+    case _ =>
+  }
+
   def process(left: Array[Float], right: Array[Float]): Unit = {
     var at = 0
     while (at < left.length) {

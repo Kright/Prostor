@@ -14,4 +14,8 @@ private[nature] final class ScatterLayer(val land: Land, val cells: ScatterCells
     land.at(x, z, point)
     rule.modelAt(x, z, point, cells.luck(column, row), cells.choice(column, row))
   }
+
+  /** of the one that [[modelAt]] has told, with its `point` */
+  def scaleAt(column: Int, row: Int, model: Int, point: LandPoint): Double =
+    rule.scaleAt(model, cells.x(column, row), cells.z(column, row), point, cells.scale(column, row))
 }

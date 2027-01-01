@@ -5,7 +5,7 @@ import me.kright.prostor.sound.SoundBlock
 /** What a source has sent out, and where it was then: the ears hear it later. Written by the mixer alone, block after block.
  *
  * @param size samples, a power of two */
-private[sound] final class DelayRing(val size: Int) {
+private[prostor] final class DelayRing(val size: Int) {
   /** the beginning is there once more behind the end, for who reads a few at once */
   val samples: Array[Float] = new Array[Float](size + SincReader.taps)
   /** x, y, z as each block ended */

@@ -1,6 +1,8 @@
 // gives: float groundDistance(GroundViewAt view, vec2 p); int groundLevel(GroundViewAt view, float far); float groundSlide(GroundViewAt view, float far, int level)
 // gives: float groundTexel(int level); float heightOfTexel(GroundViewAt view, ivec2 texel, int level); vec4 groundWindow(int images, vec2 p, int level)
 // gives: float heightAt(GroundViewAt view, vec2 p); vec3 normalAt(GroundViewAt view, vec2 p); float fromRoad(GroundViewAt view, vec2 p); float coverAt(GroundViewAt view, vec2 p)
+// gives: vec4 crownsAt(GroundViewAt view, vec2 p); float shadeAt(GroundViewAt view, vec2 p, float cover)
+// gives: float plotAlpha(GroundViewAt view, vec2 p); float fromPlot(vec4 mark, int level)
 // takes: scene_push, sampling
 // p: x and z in the world, metres
 
@@ -71,3 +73,27 @@ float fromRoad(GroundViewAt view, vec2 p) { return groundLook(view, view.at[0].l
 
 // 0 to 1, how much of the ground crowns hide
 float coverAt(GroundViewAt view, vec2 p) { return groundLook(view, view.at[0].marks, p).r; }
+
+// the colour of the crowns around a place, and the share of the light under a whole cover that they keep from the ground
+vec4 crownsAt(GroundViewAt view, vec2 p) {
+  int map = view.at[0].crownMap;
+  if (map < 0) return vec4(view.at[0].crowns, 1.0);
+  return textureLod(sampler2D(textures[map], samplers[push.repeating]), (p / crownTexel + 0.5) / crownSide, 0.0);
+}
+
+// A cover by the light that it keeps from the ground. Dear in the shader of a pixel, map or none: 5 % of the pass.
+float shadeAt(GroundViewAt view, vec2 p, float cover) { return view.at[0].crownMap < 0 ? cover : cover * crownsAt(view, p).a; }
+
+// Metres to the border of the nearest plot, below zero in it; told within two texels of the window that `mark` is of.
+float fromPlot(vec4 mark, int level) { return (mark.b * 255.0 - 128.0) / 64.0 * groundTexel(level); }
+
+// 0.5 where the ground ends before a plot: so far from it that a plot which is narrower than a texel has a hole too. Without a leap between two sizes, or pixels there lose samples
+float plotAlpha(GroundViewAt view, vec2 p) {
+  float far = groundDistance(view, p);
+  int level = groundLevel(view, far);
+  float slide = groundSlide(view, far, level);
+  int next = min(level + 1, groundLevels - 1);
+  // not in a branch: where only some pixels of four go into it, llvmpipe reads another value
+  float metres = mix(fromPlot(groundWindow(view.at[0].marks, p, level), level), fromPlot(groundWindow(view.at[0].marks, p, next), next), slide);
+  return 0.5 + metres / (groundTexel(level) * (1.0 + slide)) - plotGap;
+}

@@ -2,7 +2,7 @@ package me.kright.prostor.acoustics
 
 import me.kright.gametools.pga3d.geom.Pga3dAABB
 import me.kright.gametools.pga3d.{Pga3dMotor, Pga3dPoint}
-import me.kright.prostor.model.SolidMesh
+import me.kright.prostor.model.{Placement, SolidMesh}
 import me.kright.prostor.sound.*
 import me.kright.prostor.sound.Tones.still
 
@@ -65,6 +65,15 @@ object Built {
         loop(i)
         sound.next(dt, head)
       }
+    }
+  }
+
+  /** the rays alone, on this thread */
+  def withRays[T](quality: AcousticQuality, meshes: Seq[AcousticMesh], place: Placement = Placement.id)(use: PhononSimulator => T): T = Using.resource(new PhononContext) { context =>
+    Using.resource(new Walls(context)) { walls =>
+      meshes.foreach(walls.add(_, place))
+      walls.applyChanges()
+      Using.resource(new PhononSimulator(context, walls, quality))(use)
     }
   }
 
