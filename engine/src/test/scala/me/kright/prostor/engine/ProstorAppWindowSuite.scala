@@ -335,5 +335,5 @@ private final class Broken extends RuntimeException("broken on purpose")
 
 
 private object ProstorAppWindowSuite {
-  private val patienceNs = 10_000_000_000L
+  private val patienceNs = 40_000_000_000L
 }

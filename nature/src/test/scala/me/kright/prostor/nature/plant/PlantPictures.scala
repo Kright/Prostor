@@ -1,6 +1,6 @@
 package me.kright.prostor.nature.plant
 
-import me.kright.prostor.nature.{PlantKind, WoodsLook}
+import me.kright.prostor.nature.{PlantKind, Plants, WoodsLook}
 
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -12,9 +12,10 @@ import javax.imageio.ImageIO
   for ((kind, _) <- WoodsLook.mixed if names.isEmpty || names.contains(kind.name)) {
     val began = System.nanoTime
     val painted = new PlantPainter(kind)
-    val mesh = new PlantGrower(kind, 1, painted.outlines).mesh(PlantDetail(keep = 1, sides = 10, segments = 3, isFolded = true))
+    val detail = Plants.details(kind)(0)
+    val mesh = new PlantGrower(kind, 1, painted.outlines).mesh(detail, detail)
     val between = System.nanoTime
-    new PlantViews(mesh, painted)
+    new PlantViews(mesh, painted, kind.crownFrom * kind.height)
     println(s"${kind.name}: ${mesh.triangles.size / 3} triangles, painted in ${(between - began) / 1_000_000} ms, seen in ${(System.nanoTime - between) / 1_000_000} ms")
     for ((image, name) <- Array((painted.colors, "colors"), (painted.normals, "normals"))) {
       val over = new BufferedImage(image.getWidth, image.getHeight, BufferedImage.TYPE_INT_RGB)

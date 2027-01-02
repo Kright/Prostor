@@ -57,9 +57,9 @@ final class BenchRun(val scene: BenchScene, models: BenchModels, card: String) e
 
   override def close(): Unit = app.close()
 
-  /** Of buffers the largest of each label: how many lists hold one of their own depends on how soon the GPU was done. */
+  /** Of buffers the largest of each label: how many lists hold one of their own depends on how soon the GPU was done. So do the blocks of structures for rays, which are left out. */
   private def memory: Long = {
-    val (images, buffers) = app.device.lifetimes.live.partition(_.isInstanceOf[VulkanImage])
+    val (images, buffers) = app.device.lifetimes.live.filterNot(_.isInstanceOf[VulkanStructureMemory]).partition(_.isInstanceOf[VulkanImage])
     images.map(_.allocatedBytes).sum + buffers.groupMapReduce(_.label)(_.allocatedBytes)(Math.max).values.sum
   }
 

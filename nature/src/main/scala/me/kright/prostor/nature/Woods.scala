@@ -19,6 +19,7 @@ import scala.collection.mutable
  * @param ground    of the same land, followed before them: with it a wood is dark inside, and beyond the end of the trees the ground has the look of their crowns */
 final class Woods(app: ProstorApp, val land: Land, startLook: WoodsLook = WoodsLook(), startWind: Wind | Null = null, ground: GroundWindows | Null = null) extends AutoCloseable {
   val wind: Wind = if (startWind == null) new Wind(app) else startWind
+  private val eye = new PlantsEye(app)
   private val grown = mutable.HashMap.empty[PlantKind, ArraySeq[LoadedModel]]
   @volatile private var planned = new WoodsPlan(land, startLook)
   private var shown: WoodsShown | Null = null
@@ -55,9 +56,11 @@ final class Woods(app: ProstorApp, val land: Land, startLook: WoodsLook = WoodsL
         if (before != null) before.close()
         shown = next
         coming = null
+        eye.detail = next.plan.look.detail
         forgetOthers(next.plan)
       }
     }
+    eye.follow(viewpoint)
     if (ground != null) tell(ground, shown, x, z)
   }
 
@@ -88,7 +91,7 @@ final class Woods(app: ProstorApp, val land: Land, startLook: WoodsLook = WoodsL
 
   private def show(): Unit = {
     if (coming != null) coming.nn.close()
-    coming = new WoodsShown(app, plan, wind, ground, grown)
+    coming = new WoodsShown(app, plan, wind, eye, ground, grown)
   }
 
   private def forgetOthers(drawn: WoodsPlan): Unit = {

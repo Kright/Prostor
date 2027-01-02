@@ -12,10 +12,7 @@ class MappedMemorySuite extends AnyFunSuiteLike {
     def once(): Unit = new MappedMemory(lent.address, 64, isGuarded).close()
 
     once()
-    Using.resource(new DeafThread) { other =>
-      once()
-      !other.isDeaf
-    }
+    !DeafThread.isFree(once())
   }
 
   test("a close waits for no other thread, but for a guarded one") {
@@ -59,10 +56,7 @@ class MappedMemorySuite extends AnyFunSuiteLike {
         }
 
         for (_ <- 0 until 3) round()
-        Using.resource(new DeafThread) { other =>
-          for (_ <- 0 until 10) round()
-          assert(other.isDeaf)
-        }
+        assert(DeafThread.isFree(for (_ <- 0 until 10) round()))
         assert(device.lifetimes.waitingCount == 0)
       }
     }

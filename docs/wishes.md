@@ -103,7 +103,7 @@ By words that a maker of a game would use. `app` is a `ProstorApp`; a first prog
 | a far backdrop that is there from a distance on | `app.scene.lod(ridge.root, NodeLod(begin = 900))` | the same |
 | one dense mesh around the eye or a step away, whose parts are mostly unseen | `hasMeshlets = true` of `ProstorApp` | `docs/meshlets.md` |
 | no coarser versions of one mesh, or fewer | `MeshPart(sign, paint, limits = LodLimits(most = 1))` | `import/README.md`; from Blender `gltf/README.md`, `prostor_lods` |
-| one car finer than the rest, a wood coarser | `app.scene.lod(car.root, NodeLod(detail = 4))` | [`scene/README.md`, 2](../scene/README.md#2-versions-and-distances); `fixVersion(node, 0)` for the finest always |
+| one car finer than the rest, a wood coarser | `app.scene.lod(car.root, NodeLod(detail = 4))`; `WoodsLook(detail = 0.5)` | [`scene/README.md`, 2](../scene/README.md#2-versions-and-distances); `fixVersion(node, 0)` for the finest always |
 | an arm, a spring, a suspension: a mesh bent by bones | `mesh.onBones(0, 1)(point => point.x)`, `car.bend(bones)` | [`scene/README.md`, 5](../scene/README.md#5-what-moves) |
 | a line in the world, to see a number | `app.lines.add(from, to, LineColor.red)` | [`view/README.md`, "Lines"](../view/README.md#lines) |
 | **three monitors**, a triple screen | nothing: F11 twice with `inspector = true`, or `app.monitors.spread = WindowSpread.Three`; a panel for the player, `AppPanel.Monitors`, with the field of view | `monitors/README.md`, also without `ProstorApp` |

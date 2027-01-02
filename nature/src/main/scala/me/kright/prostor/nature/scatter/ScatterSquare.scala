@@ -3,7 +3,7 @@ package me.kright.prostor.nature.scatter
 import me.kright.gametools.flatarray.FlatArray
 import me.kright.prostor.model.Placement
 import me.kright.prostor.nature.LandPoint
-import me.kright.prostor.scene.{Scene, SceneModel, SceneNode}
+import me.kright.prostor.scene.{NodeLod, Scene, SceneModel, SceneNode}
 
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable.ArrayBuffer
@@ -51,7 +51,11 @@ private[nature] final class ScatterSquare(layer: ScatterLayer, val column: Int, 
 
   def stand(scene: Scene, models: Array[SceneModel]): Unit = for (model <- places.indices) {
     val at = places(model)
-    if (at != null) nodes += scene.add(models(model), at)
+    if (at != null) {
+      val node = scene.add(models(model), at)
+      if (layer.detail != 1) scene.lod(node, NodeLod(detail = layer.detail))
+      nodes += node
+    }
     places(model) = null
   }
 

@@ -4,8 +4,9 @@ import me.kright.prostor.nature.{Land, LandPoint}
 
 /** Things of one spacing on a land.
  *
- * @param end metres from the eye to which they are drawn */
-private[nature] final class ScatterLayer(val land: Land, val cells: ScatterCells, val end: Double, val rule: ScatterRule) {
+ * @param end    metres from the eye to which they are drawn
+ * @param detail of their `NodeLod` */
+private[nature] final class ScatterLayer(val land: Land, val cells: ScatterCells, val end: Double, val rule: ScatterRule, val detail: Double = 1) {
   /** @param point is told of the place
    *  @return the number of its model, -1 for nothing */
   def modelAt(column: Int, row: Int, point: LandPoint): Int = {

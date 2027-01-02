@@ -12,12 +12,14 @@ import scala.collection.immutable.ArraySeq
  * @param end     metres from the eye to which trees are drawn, beyond it the ground has their colour; low plants to a seventh of it
  * @param seed    another wood of the same
  * @param shareAt times the share of a kind at a place. Trees make up for each other there, and none stand only where each of them has 0; low plants are fewer or more
- * @param tallAt  times the size of a kind at a place, 0.25 to 2: height, crown and trunk */
+ * @param tallAt  times the size of a kind at a place, 0.25 to 2: height, crown and trunk
+ * @param detail  each version of a plant is shown to so many times its distance: 2 for finer woods, while all else in the scene stays as it is */
 final case class WoodsLook(kinds: ArraySeq[(PlantKind, Double)] = WoodsLook.mixed, spacing: Double = 6.5, end: Double = 5000, seed: Int = 5,
-                           shareAt: KindByPlace = KindByPlace.needlesAbove, tallAt: KindByPlace = KindByPlace.one) derives CanEqual {
+                           shareAt: KindByPlace = KindByPlace.needlesAbove, tallAt: KindByPlace = KindByPlace.one, detail: Double = 1) derives CanEqual {
   require(kinds.forall(_._2 > 0), "the share of a kind of plant is above 0")
   require(kinds.map(_._1.name).distinct.size == kinds.size, s"two kinds of plants have one name: ${kinds.map(_._1.name).mkString(", ")}")
   require(spacing >= 2 && end >= 10 * spacing, s"trees $spacing m apart to $end m: 2 m at least, and ten times that")
+  require(detail > 0 && detail < Double.PositiveInfinity, s"the detail of woods is above 0, not $detail")
 
   /** whether the ground has to be told of the kinds of each place, and not of the mean of them */
   private[nature] def isByPlace: Boolean = (shareAt ne KindByPlace.needlesAbove) || (tallAt ne KindByPlace.one)

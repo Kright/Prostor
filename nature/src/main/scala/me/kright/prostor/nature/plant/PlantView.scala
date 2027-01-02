@@ -8,10 +8,11 @@ import java.awt.image.BufferedImage
 
 /** One picture of a [[PlantMesh]], from far away.
  *
- * @param colors  of the [[PlantAtlas]], 0xAARRGGBB
- * @param turn    of the eye about the plant, radians from z to x
- * @param rise    of the eye over the ground, radians */
-private[nature] final class PlantView(mesh: PlantMesh, colors: Array[Int], normals: Array[Int], middle: Double, halfWidth: Double, halfHeight: Double, turn: Double, rise: Double) {
+ * @param colors    of the [[PlantAtlas]], 0xAARRGGBB
+ * @param turn      of the eye about the plant, radians from z to x
+ * @param rise      of the eye over the ground, radians
+ * @param crownFrom metres over the ground: in its shade a trunk is darker */
+private[nature] final class PlantView(mesh: PlantMesh, colors: Array[Int], normals: Array[Int], middle: Double, halfWidth: Double, halfHeight: Double, turn: Double, rise: Double, crownFrom: Double) {
   import PlantView.*
 
   private val toEye = Pga3dVector(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise))
@@ -64,7 +65,7 @@ private[nature] final class PlantView(mesh: PlantMesh, colors: Array[Int], norma
               if ((normal antiDotI toEye) < 0) normal = normal - toEye * (2 * (normal antiDotI toEye))
               val seen = (rightwards.normalizedByNorm * leanX + upwards.normalizedByNorm * leanY + normal * Math.sqrt(Math.max(1 - leanX * leanX - leanY * leanY, 0))).normalizedByNorm
               val green = colorA.g * u + colorB.g * v + colorC.g * w
-              val shade = if (isBark) 0.55 else 0.5 + 0.5 * Math.min(green, 1)
+              val shade = if (isBark) 0.85 - 0.3 * MathUtil.smoothStep(crownFrom - 0.5, crownFrom + 0.5, a.y * u + b.y * v + c.y * w) else 0.5 + 0.5 * Math.min(green, 1)
               put(at, color, shade * (colorA.r * u + colorB.r * v + colorC.r * w), shade * green, shade * (colorA.b * u + colorB.b * v + colorC.b * w), seen)
             }
           }

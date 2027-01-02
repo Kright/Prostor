@@ -81,4 +81,4 @@ A commit is checked out and built in the cache, not in a worktree: nothing appea
 - A change of the scenes, of `examples` or of the models in `scene/src/testkit` changes pictures as one of the engine does.
 - It is no suite of ScalaTest: those run on any device, and pictures belong to one.
 - Memory counts of buffers the largest of each label: how many lists hold one of their own depends on how soon the GPU was done. So does which one of a pool a list gets: one that doubled was larger or not by the run, and 69 888 bytes made scenes `NOT THE SAME TWICE`
-  until sets of draws took what is asked and no more (`ScratchBuffer.fit`).
+  until sets of draws took what is asked and no more (`ScratchBuffer.fit`). Blocks of structures for rays, 4 MB each, are left out of it.

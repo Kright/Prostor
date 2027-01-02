@@ -79,6 +79,28 @@ class WoodsSuite extends NatureTests {
     assert(small > 0.15 * tall && small < 0.8 * tall && tall > 5000)
   }
 
+  cardTest("a wood of twice the detail is drawn as with half as large an error of all there is") { card =>
+    def seen(detail: Double, lodPixels: Double): IndexedSeq[Radiance] = {
+      var all = IndexedSeq.empty[Radiance]
+      withGround(card, land, types = Woods.types) { (app, _) =>
+        app.settings = app.settings.copy(lodPixels = lodPixels)
+        val woods = new Woods(app, land, small.copy(detail = detail))
+        for (_ <- 0 until 3) {
+          assert(app.nextFrame())
+          val view = app.look(over(land, 0, 0, up = 3).pose)
+          woods.follow(view)
+          app.draw(view)
+        }
+        val pixels = light(app)
+        all = pixels.all.map((x, y) => pixels.nits(x, y))
+      }
+      all
+    }
+
+    val finer = seen(detail = 2, lodPixels = 1)
+    assert(finer == seen(detail = 1, lodPixels = 0.5) && finer != seen(detail = 1, lodPixels = 1))
+  }
+
   cardTest("another look is told of at once and seen when all of it is there; none and a close give back every object") { card =>
     withGround(card, land, types = Woods.types) { (app, ground) =>
       def turn(woods: Woods): Unit = {

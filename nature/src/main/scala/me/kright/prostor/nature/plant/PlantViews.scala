@@ -7,7 +7,7 @@ import java.awt.image.BufferedImage
 import java.util.stream.IntStream
 
 /** Draws a plant from all around into its [[PlantAtlas]], on the processor: colours with the share of a texel that is covered, and normals as seen in the picture. */
-private[nature] final class PlantViews(mesh: PlantMesh, painted: PlantPainter) {
+private[nature] final class PlantViews(mesh: PlantMesh, painted: PlantPainter, crownFrom: Double) {
   private val inside = mesh.places.filter(_.y > -0.1)
   /** metres over the ground of what is in the middle of each picture */
   val middle: Double = 0.5 * inside.map(_.y).max
@@ -19,7 +19,7 @@ private[nature] final class PlantViews(mesh: PlantMesh, painted: PlantPainter) {
   private val colors = argb(painted.colors)
   private val normals = argb(painted.normals)
 
-  IntStream.range(0, columns * rows).parallel().forEach(i => new PlantView(mesh, colors, normals, middle, halfWidth, halfHeight, turn = 2 * Math.PI * (i % columns) / columns, rise * (i / columns))
+  IntStream.range(0, columns * rows).parallel().forEach(i => new PlantView(mesh, colors, normals, middle, halfWidth, halfHeight, turn = 2 * Math.PI * (i % columns) / columns, rise * (i / columns), crownFrom)
     .write(painted.colors, painted.normals, x = i % columns * viewWidth, y = i / columns * viewHeight))
 
   private def argb(image: BufferedImage): Array[Int] = image.getRGB(0, 0, image.getWidth, image.getHeight, null, 0, image.getWidth)

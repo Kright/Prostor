@@ -88,7 +88,7 @@ while (app.nextFrame()) {
 | Lit from below or from aside; seams | `Normals` | a normal map with −Y up, or without tangents that fit; ours have +Y up. Colours that jump inside a smooth surface: normals of the mesh |
 | Too pale or too dark a map | the file | maps of colour are sRGB, all others linear; `baseColor` is linear: 0.2 is a middle grey |
 | A blurred or a grainy surface | `Texels` | too few texels a metre, or more than are ever seen; `uv` of the material |
-| Things change their form as they come near | `Versions` | `lodPixels` and `lodBand` of the settings, `NodeLod(detail = 4)`; with one sample a pixel they always change at once |
+| Things change their form as they come near | `Versions` | `lodPixels` and `lodBand` of the settings, `NodeLod(detail = 4)`; with one sample a pixel they always change at once. Trees of your own: `PlantsEye`, `nature/README.md`, 6 |
 | **Two surfaces flicker through each other** | `Layers` | they lie in one plane: `MaterialState.Marking` for what lies on another |
 | Glass or smoke in the wrong order | `explain`: Blended | whole things are sorted: a pane is a mesh of its own |
 | **No shadow at all** | `explain`, the last line of each part | what is blended or is glass casts none; `castsShadow`, `shinesThrough`; the lens of a lamp casts none |

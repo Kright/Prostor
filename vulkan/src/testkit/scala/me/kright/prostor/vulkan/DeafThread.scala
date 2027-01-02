@@ -4,6 +4,8 @@ import java.lang.foreign.{Arena, FunctionDescriptor, Linker, SymbolLookup, Value
 import java.lang.invoke.MethodHandle
 import java.util.concurrent.CountDownLatch
 
+import scala.util.Using
+
 /** A thread that answers no handshake of the JVM for some seconds: it is in a native call that the JVM takes for Java code. What waits for all threads, as the
  * close of a shared arena, ends after it. */
 final class DeafThread(seconds: Int = 1) extends AutoCloseable {
@@ -25,6 +27,14 @@ final class DeafThread(seconds: Int = 1) extends AutoCloseable {
 
 
 object DeafThread {
+  /** whether `work` ends without waiting for other threads: once of five times is enough, for the JVM itself stops all of them now and then */
+  def isFree(work: => Unit): Boolean = Iterator.range(0, 5).exists { _ =>
+    Using.resource(new DeafThread) { other =>
+      work
+      other.isDeaf
+    }
+  }
+
   private val isWindows = System.getProperty("os.name").nn.startsWith("Windows")
   private val native: MethodHandle = {
     val linker = Linker.nativeLinker()

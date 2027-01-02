@@ -21,7 +21,7 @@ final class WoodsPlan(val land: Land, val look: WoodsLook = WoodsLook()) {
     for (isLow <- ArraySeq(false, true) if look.kinds.exists(_._1.isLow == isLow)) yield {
       val cells = new ScatterCells(if (isLow) look.spacing / lowCloser else look.spacing, look.seed + (if (isLow) 7919 else 0))
       val rule = if (isLow) new PlantRule(look, isLow) else trees
-      (rule.kinds, new ScatterLayer(land, cells, if (isLow) look.end / 7 else look.end, rule))
+      (rule.kinds, new ScatterLayer(land, cells, if (isLow) look.end / 7 else look.end, rule, look.detail))
     }
   }
 

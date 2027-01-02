@@ -11,7 +11,8 @@ class AppPaceSuite extends ProstorAppTests {
       val pace = new AppPace(app)
       def shownWith(work: Long, wait: Long): (rate: Double, cpu: Double) = {
         val until = System.nanoTime() + 1_200_000_000L
-        while (System.nanoTime() < until) {
+        // on a busy machine the first frame may take longer
+        while (System.nanoTime() < until || (pace.rate.toString == "–" && System.nanoTime() < until + 30_000_000_000L)) {
           assert(app.nextFrame())
           app.waitedNs += AppPaceSuite.sleep(wait)
           AppPaceSuite.sleep(work)

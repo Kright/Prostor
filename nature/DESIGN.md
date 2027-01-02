@@ -92,8 +92,15 @@ numbers of waves in 512 m, for `gone` to begin anew without a leap, and for a ve
 - **The tables of the scene are lengthened when a wood is made**, `scene.reserve`: doubling as they fill took 2 to 9 ms of a frame each time.
 
 ## 8. Plants
-- **Grown by numbers** (`PlantGrower`): a trunk, boughs by the golden angle, twigs as squares with a picture. All versions come from one growing: they leave twigs out and make the others larger, by the number to the power of 0.38, which keeps what the crown covers. A spruce has long strips along each bough, two as a roof and one that hangs:
+- **Grown by numbers** (`PlantGrower`): a trunk, boughs by the golden angle, twigs as squares with a picture. All versions come from one growing: they leave twigs out, two of three each time, and make the others larger, by the number to the power of 0.38, which keeps what the crown covers. A spruce has long strips along each bough, two as a roof and one that hangs:
   a third of its boughs left out was seen as sectors without any, so its versions differ in segments first.
+- **Each version is a part of the one before it** (`PlantGrowerSuite`). A twig has a rank in its clump, and a version has the ranks below its share: so every clump keeps some of its own, and what is in a coarse version stands at the same place, leans the same way and has the same colours and normals in all finer ones, those of its finest size.
+  Trunks and boughs keep their rings; an n-gon is as much wider as it needs to be as broad as a round one.
+- **Nothing leaps with the distance, here too** (`goneOver` in `plant_moved.glsl`). Each corner knows its way to where it is when the next version is shown (`PlantWays`), and the shader takes it there by the distance that the scene itself chooses by: a twig that goes shrinks into its root, one that stays grows, a bough gets as thin as nothing.
+  So at a switch both versions are one shape, and the coarse one begins its own way beyond the band of it, at 1.12 of the error: so a band up to 0.1 has room.
+  - The way lies in bits of the uv finer than two texels, 9 for an axis, with the number of the version: a corner has as many bytes as before, and rays read the picture where they did.
+  - **What the distance goes by is one row**, `PlantsEyeView`, for all plants of a `PlantsEye`: the place and the allowed error of the frame, the same for all displays, mirrors and maps of shadows, as the choice is. A map of shadows that is kept has the shape of when it was drawn, as it had the version.
+  - Not taken, by reckoning alone: nested versions without the way, for twigs would still get 1.5 times as large at once; both versions drawn in a band, each with a part of the pixels, which draws a plant twice there.
 - **One picture for all of a plant** (`PlantAtlas`, 1024 × 2048): 32 views of the whole plant, bark, a bare twig, two twigs with their tips at the lower edge. So a material has one map, which rays read at the place of a vertex as they do for every other.
 - **A twig is a hexagon around what is painted** (`PlantOutline`), 0.55 to 0.8 of its square, folded along its middle by the same corners. In a wood nearly all of what trees cost are pixels of leaves near the eye, and as many in the maps of the sun.
 - **`PlantPainter`** draws with `Graphics2D`, colours and normals by the same strokes: each leaf has a lean of its own, or a twig is lit as the flat thing it is. Twigs with half of their leaves left out: a full one was a green patch at 20 m.
@@ -102,11 +109,22 @@ numbers of waves in 512 m, for `gone` to begin anew without a leap, and for a ve
   It turns to the eye, and in a map of shadows to the light, behind the plant by half of its width, or it would lie in its own shadow.
 - Its mesh is two crossed squares, seen as they are by rays alone: the shader turns the first and folds the second into its foot.
 - **A sample on the edge of a triangle has a uv beyond it.** With bark next to the views, or the views next to the tips of twigs, that drew thin lines in the sky and a bright pixel at one tree in five from above: so the order of the atlas, where beyond each edge lies its own kind.
-- **A trunk in the far picture** is 1.35 times as thick, and its alpha grows by 0.45 a mip: without it far pines hung in the air. A bare tree's falls by 0.18, or its twigs run together to brown lumps.
-- **A picture has no shade of leaves on leaves**, which maps of shadows give near the eye: crowns were 1.2 to 1.8 times as light at noon and pines brown. So colours of the pictures are multiplied by half and half of the shade at the corner, bark by 0.55.
+- **The far picture is of the last version**, as it is when the picture takes its place, so the outline is the same. **A trunk in it** is 1.35 times as thick, and that of the version before grows to it; its alpha grows by 0.45 a mip: without it far pines hung in the air. A bare tree's does not, or its twigs run together to brown lumps.
+- **A picture has no shade of leaves on leaves**, which maps of shadows give near the eye: crowns were 1.2 to 1.8 times as light at noon and pines brown. So colours of the pictures are multiplied by half and half of the shade at the corner, bark under the crown by 0.55 and below it by 0.85.
+  Tried: leaves seen from behind darker in it, 0.5 for 1.25, as a lamp at the eye has them near: no nearer to the version before, by lamp or by day.
 - **Leaves face all ways, a picture one**: under a sun alone far crowns had 1.2 to 1.7 of the light of near ones from its side and 0.4 against it, and a border was seen over a wood. A picture lets 0.45 of the light through in place of a leaf's 0.25: 0.95 to 1.3, and 0.42 (pine) to 0.58, the birch 1.7. Below the crown
   none, or trunks glow.
-- **Versions** are off by 12, 30 and 90 mm, so 1440 lines switch at some 20, 45 and 130 m. The last at 60 was seen from above.
+- **Versions** are off by 12, 30 and 90 mm, so 1440 lines switch at some 20, 45 and 130 m, bushes by 12, 22 and 35. The last at 60 was seen from above. `WoodsLook.detail` is the `NodeLod` of all of them.
+- **What a switch changes** (`PlantSwitchSuite`, 1000 lines over 29°, from two sides), the sum of what the pixels differ by, of the light of the plant; before versions were parts of each other, and now:
+
+  | | by day | by a lamp at the eye |
+  |---|---|---|
+  | between versions | 0.6 to 4.1, now 0.03 to 0.21 | 0.5 to 1.4, now 0.02 to 0.18 |
+  | to the far picture | 1.1 to 2.3, now 0.4 to 1.4 | 0.7 to 2.6, now 0.6 to 0.8 |
+  | brightness of a pixel of the far one, of that before it | 0.49 to 0.98, now 0.6 to 0.96 | 0.72 to 1.25, now 0.9 to 1.26, pines the most |
+  | pixels that the far one covers | 0.68 to 1.9, now 0.85 to 1.04 | 0.68 to 3.5, now 0.98 to 1.13 |
+
+  What is left in the step to the far picture is the light and dark of single twigs, which one normal a texel does not have.
 - **A wood is dark inside by the cover of the ground** (`skyUnderCrowns`): at the foot of trunks a quarter of the light of the sky is left, as to the ground and the grass there, all of it 11 m up. Without it leaves, trunks, stones and the floor had one light, and the eye, used to the shade, made a pale picture of it.
 - **Beyond the end of the trees the ground is a wood seen from afar** (`woodFromAfar`), by its cover, going over from 0.15 to 0.6 of `end`, as trees get fewer: litter was seen from a height as a brown band behind the green. `Woods` tells `GroundWindows` the end and the mean colour of the leaves, by what each kind covers, or that of each place; none of them, 0, and the ground is as it was.
   - The light of a wood was measured, HDR, five kinds alone and mixed, 80 places of the sun and the eye: of the sun it gives back about `s / (s + 1.2 v) · (a + b c)` of the colour of its leaves, s and v the sines of the sun and the eye over the slope, c the cosine between the two: crowns shade each other, and are bright from the side of the sun. Of the sky 0.2.
@@ -179,6 +197,7 @@ At 2560 × 1440, a shore under a wood 2 m up, the least of five: 1.98 without wa
 
 - The prototype added 0.5 at 2560 × 1440 inside, with thinner woods and no wood at the eye.
 - Inside at 2560 × 1440: squares in place of hexagons 0.9 ms more, the mean of six frames, twice in turns; versions off by 22 and 55 mm 0.4 to 0.6 more. Discarding all leaves saves nothing: they hide what is behind.
+- **Plants that go over from version to version** cost at 1280 × 720 2.7 % of the frame inside, 0.03 ms, the most in the depth, 1.0 % at the edge and nothing from above. By night by two headlamps whose maps are drawn in each frame (`wood-headlamps`, 7680 × 1440, 7.6 ms) 0.4 %, for 14 % more triangles: depth 1.6 % less, colour 1.5 and maps of the lamps 1.3 % more. Not measured on a Deck.
 - **The loop**, ground, grass, woods and stones together at 100 m/s, 104 618 objects: 6 m up 0.25 on average, 0.66 for 99 of 100, 0.96 at worst; 60 m up 0.20, 0.57, 1.48. By the clock 8 of 2400 frames were longer than 2, waiting for a core on a busy machine. All is there 1.05 s after the start, once the plants are in the cache.
 - A kind and shape is grown once, 0.5 to 1.6 s of a core.
 

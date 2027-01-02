@@ -19,6 +19,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
   private val twigs = ArrayBuffer.empty[PlantTwig]
   private val fans = ArrayBuffer.empty[PlantFan]
   private val boughs = ArrayBuffer.empty[PlantBough]
+  private var clumps = 0
   private val isStraight = kind.habit == PlantHabit.Spruce || kind.habit == PlantHabit.Pine
   private val lean = Pga3dVector(random.between(-0.04, 0.04), 0, random.between(-0.04, 0.04))
   private val bend = random.nextDouble() * 6
@@ -67,9 +68,9 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
       boughs += new PlantBough(line, Math.min(trunkRadiusAt(height) * 0.62, 0.022 * length))
       growTwigs(line, way, long)
     }
-    if (kind.habit != PlantHabit.Bare) for (_ <- 0 until 10) {
+    if (kind.habit != PlantHabit.Bare) for (i <- 0 until 10) {
       val root = trunkAt(1) + direction() * (0.25 * kind.twig) - up * (0.5 * kind.twig)
-      addTwig(root, (up + direction() * 0.7).normalizedByNorm, size = kind.twig * random.between(0.8, 1.1), clump = trunkAt(1))
+      addTwig(root, (up + direction() * 0.7).normalizedByNorm, size = kind.twig * random.between(0.8, 1.1), clump = trunkAt(1), rank = (i + 0.5) / 10)
     }
   }
 
@@ -105,10 +106,13 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
       val end = from + branchWay * branchLong
       if (k < branches - 1) boughs += new PlantBough(Array(from, from + branchWay * (0.5 * branchLong) + direction() * (0.06 * branchLong), end), 0.009 * long)
       val clump = from + branchWay * (0.6 * branchLong)
-      for (_ <- 0 until leaves) {
+      // a clump of a bare tree is two twigs: one clump gives more of them than the next
+      val first = if (kind.habit == PlantHabit.Bare) (clumps % 3 + 0.5) / 3 else 0.5
+      clumps += 1
+      for (i <- 0 until leaves) {
         val root = from + branchWay * (branchLong * random.between(0.05, 0.95)) + direction() * (0.12 * kind.twig)
         val hang = up * (if (kind.habit == PlantHabit.Pine) 0.6 else 0.25 - 0.9 * kind.droop)
-        addTwig(root, (branchWay * 0.6 + direction() * 0.85 + hang).normalizedByNorm, size = kind.twig * random.between(0.75, 1.15), clump)
+        addTwig(root, (branchWay * 0.6 + direction() * 0.85 + hang).normalizedByNorm, size = kind.twig * random.between(0.75, 1.15), clump, rank = (i + first) / leaves)
       }
     }
   }
@@ -128,20 +132,20 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
 
       def at(t: Double): Pga3dPoint = root + out * (long * t * (1 - 0.12 * t)) + up * (long * (rise * t - 0.10 * Math.sin(Math.PI * t) + 0.12 * t * t * t))
 
-      fans += new PlantFan(at, side, half = 0.40 * long + 0.10, random.nextInt(2), tint())
+      fans += new PlantFan(at, side, half = 0.40 * long + 0.10, random.nextInt(2), tint(), rank = 0.25 + 0.5 * (i % 2))
     }
     for (i <- 0 until 3) {
       val side = levelWay(i * Math.PI / 3)
-      twigs += new PlantTwig(trunkAt(0.93), up, side, size = 0.075 * kind.height, picture = 0, clump = trunkAt(0.8), tint())
+      twigs += new PlantTwig(trunkAt(0.93), up, side, size = 0.075 * kind.height, picture = 0, clump = trunkAt(0.8), tint(), rank = 0)
     }
   }
 
-  private def addTwig(root: Pga3dPoint, way: Pga3dVector, size: Double, clump: Pga3dPoint): Unit = {
+  private def addTwig(root: Pga3dPoint, way: Pga3dVector, size: Double, clump: Pga3dPoint, rank: Double): Unit = {
     val level = levelAcross(way)
     val rise = Pga3dVector.crossRightHanded(level, way)
     // leaves lie rather level, for the light
     val roll = 0.65 * random.nextGaussian()
-    twigs += new PlantTwig(root, way, level * Math.cos(roll) + rise * Math.sin(roll), size, random.nextInt(2), clump, tint())
+    twigs += new PlantTwig(root, way, level * Math.cos(roll) + rise * Math.sin(roll), size, random.nextInt(2), clump, tint(), rank)
   }
 
   private def tint(): LinearColor = {
@@ -157,16 +161,20 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
 
   private def direction(): Pga3dVector = Pga3dVector(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalizedByNorm
 
-  def mesh(detail: PlantDetail): PlantMesh = {
+  /** @param next what this version has gone over into where the next one is shown: each corner knows its place then */
+  def mesh(detail: PlantDetail, next: PlantDetail): PlantMesh = {
     val to = new PlantMesh
-    addTrunk(to, detail.sides, detail.trunk)
-    if (detail.sides > 3) {
-      val least = if (detail.isFolded) 0.0 else 0.012 * kind.height / 10
-      for (bough <- boughs if bough.radius > least) addBough(to, bough, Math.max(detail.sides - 4, 3))
-    }
-    val growth = Math.pow(detail.keep, 0.38)
-    for (i <- twigs.indices by (if (kind.habit == PlantHabit.Spruce) 1 else detail.keep)) addCard(to, twigs(i), if (kind.habit == PlantHabit.Spruce) 1 else growth, detail.isFolded)
-    for (i <- fans.indices by detail.keep) addFan(to, fans(i), growth, detail.segments)
+    addTrunk(to, detail, next)
+    for (bough <- boughs if bough.radius > detail.leastBough) addBough(to, bough, detail, next)
+    val ranks = if (fans.isEmpty) twigs.map(_.rank) else fans.map(_.rank)
+    val (growth, nextGrowth) = (growthOf(ranks, detail), growthOf(ranks, next))
+
+    def nextOf(rank: Double): Double = if (rank < next.share) nextGrowth else 0
+
+    // the tip of a spruce is always there
+    if (fans.nonEmpty) twigs.foreach(twig => addCard(to, twig, twig.size, twig.size))
+    else for (twig <- twigs if twig.rank < detail.share) addCard(to, twig, twig.size * growth, twig.size * nextOf(twig.rank))
+    for (fan <- fans if fan.rank < detail.share) addFan(to, fan, detail.segments, fan.half * growth, next.segments, fan.half * nextOf(fan.rank))
     to
   }
 
@@ -176,22 +184,26 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
     Math.sqrt((d.x * d.x + d.z * d.z) / (kind.crownRadius * kind.crownRadius) + d.y * d.y / (halfHeight * halfHeight))
   }
 
-  private def addCard(to: PlantMesh, twig: PlantTwig, growth: Double, isFolded: Boolean): Unit = {
-    val size = twig.size * growth
+  /** its colours and normals are those it has in the finest version
+   *
+   * @param size     of its square, metres
+   * @param nextSize what it goes over into, 0 for nothing */
+  private def addCard(to: PlantMesh, twig: PlantTwig, size: Double, nextSize: Double): Unit = {
     val face = Pga3dVector.crossRightHanded(twig.across, twig.way)
     val under = if (face.y > 0) -1 else 1
-    val crown = (twig.root + twig.way * (0.5 * size) - middle).normalizedByNorm
+    val crown = (twig.root + twig.way * (0.5 * twig.size) - middle).normalizedByNorm
     val isSpruce = kind.habit == PlantHabit.Spruce
 
     def corner(a: Double, b: Double): Int = {
-      val fold = if (isFolded) 0.45 * Math.abs(a - 0.5) * size else 0.0
-      val place = twig.root + twig.way * (size * b) + twig.across * (size * (a - 0.5)) + face * (under * fold)
-      val ofClump = place - twig.clump
+      val out = twig.way * b + twig.across * (a - 0.5) + face * (under * 0.45 * Math.abs(a - 0.5))
+      val grown = twig.root + out * twig.size
+      val ofClump = grown - twig.clump
       val clump = if (ofClump.norm < 0.05) up else ofClump.normalizedByNorm
-      val far = Math.min(outward(place), 1.0)
+      val far = Math.min(outward(grown), 1.0)
       // deep in the crown and under a clump it is darker
       val shade = if (isSpruce) 0.9 else (0.20 + 0.80 * Math.pow(far, 1.8)) * (0.84 + 0.16 * clump.y) * (0.78 + 0.22 * b)
-      to.point(place, crown * 0.75 + clump * 0.75 + up * 0.35 + twig.across * (if (isFolded) 0.5 * (a - 0.5) else 0), if (kind.habit == PlantHabit.Bare) PlantAtlas.bare(a, b) else PlantAtlas.leafy(twig.picture, a, b), twig.tint * shade)
+      to.point(twig.root + out * size, twig.root + out * nextSize, crown * 0.75 + clump * 0.75 + up * 0.35 + twig.across * (0.5 * (a - 0.5)),
+        if (kind.habit == PlantHabit.Bare) PlantAtlas.bare(a, b) else PlantAtlas.leafy(twig.picture, a, b), twig.tint * shade)
     }
 
     val outline = outlines(twig.picture)
@@ -201,21 +213,29 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
     to.quad(foot, corner(0.5 + right.nearWide, right.nearAt), corner(0.5 + right.farWide, right.farAt), tip)
   }
 
-  private def addFan(to: PlantMesh, fan: PlantFan, growth: Double, segments: Int): Unit = {
-    val half = fan.half * growth
+  /** its colours and normals are those of its two ends, so they are the same with fewer segments */
+  private def addFan(to: PlantMesh, fan: PlantFan, segments: Int, half: Double, nextSegments: Int, nextHalf: Double): Unit = {
     // two halves as a roof, and one that hangs
     for (wing <- 0 until 3) {
       val aside = if (wing == 2) Pga3dVector(0, -0.75, 0) else fan.side * (if (wing == 0) 1.0 else -1.0) - up * 0.42
 
+      def normalAt(end: Pga3dPoint): Pga3dVector = {
+        val out = Pga3dVector(end.x, 0, end.z)
+        ((if (out.norm < 0.02) up else out.normalizedByNorm) * 0.8 + up * (if (wing == 2) 0.15 else 0.75) + (if (wing == 2) Pga3dVector(0, 0, 0) else aside * 0.35)).normalizedByNorm
+      }
+
+      def shadeAt(end: Pga3dPoint, isEdge: Boolean): Double = {
+        val level = Math.clamp((end.y / kind.height - kind.crownFrom) / (1 - kind.crownFrom), 0.0, 1.0)
+        val far = Math.min(Math.hypot(end.x, end.z) / (kind.crownRadius * Math.max(1 - level, 0.1)), 1.0)
+        (0.04 + 0.96 * far) * (if (wing == 2) (if (isEdge) 0.45 else 0.7) else if (isEdge) 0.9 else 1.0)
+      }
+
       def point(t: Double, isEdge: Boolean): Int = {
-        val on = fan.at(t)
-        val place = if (isEdge) on + aside * half else on
-        val out = Pga3dVector(place.x, 0, place.z)
-        val level = Math.clamp((place.y / kind.height - kind.crownFrom) / (1 - kind.crownFrom), 0.0, 1.0)
-        val far = Math.min(out.norm / (kind.crownRadius * Math.max(1 - level, 0.1)), 1.0)
-        val shade = (0.18 + 0.82 * Math.pow(far, 1.4)) * (if (wing == 2) (if (isEdge) 0.45 else 0.7) else if (isEdge) 0.9 else 1.0)
-        val normal = (if (out.norm < 0.02) up else out.normalizedByNorm) * 0.8 + up * (if (wing == 2) 0.15 else 0.75) + (if (wing == 2) Pga3dVector(0, 0, 0) else aside * 0.35)
-        to.point(place, normal, PlantAtlas.leafy(fan.picture, if (isEdge) (if (wing == 0) 0.0 else 1.0) else 0.5, t), fan.tint * shade)
+        val off = if (isEdge) aside * fan.half else Pga3dVector(0, 0, 0)
+        val (root, tip) = (fan.at(0) + off, fan.at(1) + off)
+        to.point(fan.within(segments, t) + (if (isEdge) aside * half else Pga3dVector(0, 0, 0)), fan.within(nextSegments, t) + (if (isEdge) aside * nextHalf else Pga3dVector(0, 0, 0)),
+          normalAt(root) * (1 - t) + normalAt(tip) * t, PlantAtlas.leafy(fan.picture, if (isEdge) (if (wing == 0) 0.0 else 1.0) else 0.5, t),
+          fan.tint * (shadeAt(root, isEdge) * (1 - t) + shadeAt(tip, isEdge) * t))
       }
 
       var (on, edge) = (point(0, isEdge = false), point(0, isEdge = true))
@@ -229,14 +249,24 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
     }
   }
 
-  private def addTrunk(to: PlantMesh, sides: Int, thick: Double): Unit = {
-    val step = if (sides <= 3) 3 else if (sides <= 5) 2 else 1
-    val rings = trunk.indices.filter(i => i % step == 0 || i == trunk.length - 1).toArray
-    addTube(to, rings.map(trunk(_)), sides) { (i, angle) =>
-      val height = trunkRings(rings(i))
-      // roots go apart at the ground
+  private def addTrunk(to: PlantMesh, detail: PlantDetail, next: PlantDetail): Unit = {
+    def ringsOf(detail: PlantDetail): Array[Int] = trunk.indices.filter(i => i % detail.rings == 0 || i == trunk.length - 1).toArray
+
+    // roots go apart at the ground
+    def radius(i: Int, angle: Double): Double = {
+      val height = trunkRings(i)
       val foot = if (kind.habit == PlantHabit.Bush) 0 else Math.max(0, 1 - height * trunkHeight / (5 * kind.trunkRadius))
-      thick * trunkRadiusAt(height) * (1 + 0.45 * foot * foot * (1 + 0.45 * Math.sin(5 * angle + bend)))
+      trunkRadiusAt(height) * (1 + 0.45 * foot * foot * (1 + 0.45 * Math.sin(5 * angle + bend)))
+    }
+
+    val rings = ringsOf(detail)
+    val left = ringsOf(next)
+    // a ring that goes lies on the line between its neighbours before it does
+    val ends = rings.map(ring => (from = left.findLast(_ <= ring).get, to = left.find(_ >= ring).get))
+    val shares = rings.indices.map(i => if (ends(i).from == ends(i).to) 0.0 else (trunkRings(rings(i)) - trunkRings(ends(i).from)) / (trunkRings(ends(i).to) - trunkRings(ends(i).from)))
+    val nextLine = Array.tabulate(rings.length)(i => trunk(ends(i).from) + (trunk(ends(i).to) - trunk(ends(i).from)) * shares(i))
+    addTube(to, rings.map(trunk(_)), nextLine, detail.sides)((i, angle) => detail.trunk * broad(detail.sides) * radius(rings(i), angle)) { (i, angle) =>
+      next.trunk * broad(next.sides) * (radius(ends(i).from, angle) * (1 - shares(i)) + radius(ends(i).to, angle) * shares(i))
     } { i =>
       val height = trunk(rings(i)).y / kind.height
       val underCrown = Math.clamp((height - kind.crownFrom) * 5, 0.0, 1.0)
@@ -247,14 +277,18 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
     }
   }
 
-  private def addBough(to: PlantMesh, bough: PlantBough, sides: Int): Unit = {
+  private def addBough(to: PlantMesh, bough: PlantBough, detail: PlantDetail, next: PlantDetail): Unit = {
     val last = bough.line.length - 1
     // of a birch only the trunk is white
     val color = if (kind.isWhite) LinearColor(0.17, 0.125, 0.10) else LinearColor(0.85, 0.85, 0.85)
-    addTube(to, bough.line, sides)((i, _) => bough.radius * (1 - 0.75 * i / last))(i => color * (if (kind.habit == PlantHabit.Bare) 1 else 0.35 + 0.55 * Math.min(outward(bough.line(i)), 1)))
+    val nextBroad = if (bough.radius > next.leastBough) broad(next.boughSides) else 0.0
+    def radius(i: Int): Double = bough.radius * (1 - 0.75 * i / last)
+    addTube(to, bough.line, bough.line, detail.boughSides)((i, _) => broad(detail.boughSides) * radius(i))((i, _) => nextBroad * radius(i)) { i =>
+      color * (if (kind.habit == PlantHabit.Bare) 1 else 0.35 + 0.55 * Math.min(outward(bough.line(i)), 1))
+    }
   }
 
-  private def addTube(to: PlantMesh, line: Array[Pga3dPoint], sides: Int)(radius: (Int, Double) => Double)(color: Int => LinearColor): Unit = {
+  private def addTube(to: PlantMesh, line: Array[Pga3dPoint], nextLine: Array[Pga3dPoint], sides: Int)(radius: (Int, Double) => Double)(nextRadius: (Int, Double) => Double)(color: Int => LinearColor): Unit = {
     var before = Array.empty[Int]
     for (i <- line.indices) {
       val way = (line(Math.min(i + 1, line.length - 1)) - line(Math.max(i - 1, 0))).normalizedByNorm
@@ -263,7 +297,7 @@ private[nature] final class PlantGrower(kind: PlantKind, shape: Int, outlines: A
       val ring = Array.tabulate(sides + 1) { j =>
         val angle = 2 * Math.PI * (j % sides) / sides
         val out = side * Math.cos(angle) + other * Math.sin(angle)
-        to.point(line(i) + out * radius(i, angle), out, PlantAtlas.bark(j.toDouble / sides, i % 2), color(i))
+        to.point(line(i) + out * radius(i, angle), nextLine(i) + out * nextRadius(i, angle), out, PlantAtlas.bark(j.toDouble / sides, i % 2), color(i))
       }
       if (i > 0) for (j <- 0 until sides) to.quad(before(j), before(j + 1), ring(j + 1), ring(j))
       before = ring
@@ -279,6 +313,12 @@ private[nature] object PlantGrower {
   private inline val tiers = 21
   /** shares of the height of a trunk */
   private val trunkRings = Array(-0.04, 0.0, 0.02, 0.06, 0.13, 0.22, 0.32, 0.42, 0.52, 0.63, 0.75, 0.88, 1.0)
+
+  /** how much larger those are that stay, for what is not there */
+  private def growthOf(ranks: ArrayBuffer[Double], detail: PlantDetail): Double = Math.pow(ranks.length.toDouble / ranks.count(_ < detail.share), 0.38)
+
+  /** times the radius of a round thing, for one of so many sides that is as broad from all around in the mean */
+  private def broad(sides: Int): Double = Math.PI / (sides * Math.sin(Math.PI / sides))
 
   /** unit, level, on the left of `way`; any for one that goes straight up */
   private def levelAcross(way: Pga3dVector): Pga3dVector = {

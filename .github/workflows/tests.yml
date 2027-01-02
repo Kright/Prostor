@@ -46,7 +46,7 @@ jobs:
         env:
           VK_DRIVER_FILES: /none
         run: |
-          modules=(natives vulkan glfw glsl imgui inspector model gltf scenefile importer view tone text monitors sky stars sound voices acoustics smoke scene light raytracing tracks loading remote nature)
+          modules=(natives vulkan glfw glsl imgui inspector model gltf scenefile importer view tone text monitors sky stars sound voices acoustics smoke scene light raytracing tracks loading remote nature region osm)
           timeout -k 30 1200 sbt --batch "set root / Test / test / aggregate := false" "all root/test ${modules[*]/%//test}" | tee "$RUNNER_TEMP/tests.txt"
       - name: What was not tested
         if: always()

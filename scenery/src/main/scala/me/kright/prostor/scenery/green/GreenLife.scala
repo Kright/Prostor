@@ -3,7 +3,7 @@ package me.kright.prostor.scenery.green
 import me.kright.prostor.engine.ProstorApp
 import me.kright.prostor.light.{Beam, Lamp, LampColor, PlacedLamp}
 import me.kright.prostor.model.Placement
-import me.kright.prostor.nature.{Plants, Wind}
+import me.kright.prostor.nature.{Plants, PlantsEye, Wind}
 import me.kright.prostor.scene.{NodeLod, SceneModel, SceneNode}
 import me.kright.prostor.scenery.{CellDetail, SceneryLife, ShownCell}
 import me.kright.prostor.view.Viewpoint
@@ -17,7 +17,8 @@ final class GreenLife(app: ProstorApp) extends SceneryLife {
   import GreenLife.*
 
   val wind: Wind = new Wind(app)
-  /** trees that have been told of the wind */
+  private val eye = new PlantsEye(app)
+  /** trees that have been told of the wind and the eye */
   private val blown = Collections.newSetFromMap(new WeakHashMap[SceneModel, java.lang.Boolean]).nn
   private val night = new ThingNight(app)
   private val lamps = ArrayBuffer.empty[PlacedLamp]
@@ -28,7 +29,7 @@ final class GreenLife(app: ProstorApp) extends SceneryLife {
       val name = model.model.root.name
       val things = thingsByName.getOrElse(name, null)
       if (trees(name)) {
-        if (blown.add(model)) Plants.blow(app.scene, model, wind)
+        if (blown.add(model)) Plants.blow(app.scene, model, wind, eye)
       }
       else if (name == ContactShade.name) app.scene.lod(node, NodeLod(end = ContactShade.seenTo))
       else if (things != null) {
@@ -47,6 +48,7 @@ final class GreenLife(app: ProstorApp) extends SceneryLife {
 
   override def follow(view: Viewpoint, dt: Double, hour: Double): Unit = {
     wind.follow()
+    eye.follow(view)
     if (night.follow(hour)) {
       lamps.filterInPlace(!_.isClosed)
       lamps.foreach(_.factor = night.share)

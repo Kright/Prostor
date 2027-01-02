@@ -139,7 +139,7 @@ GrassLook(tall = 0.5, end = 90, density = 1, flowers = 1, isCards = false, green
 ## 6. Woods and stones
 ```scala signatures
 new Woods(app, land, startLook = WoodsLook(), startWind = null, ground = null)   // types = Woods.types; give it ground.windows, or a wood is not dark inside and is brown beyond `end`
-WoodsLook(kinds = WoodsLook.mixed, spacing = 6.5, end = 5000, seed = 5, shareAt = KindByPlace.needlesAbove, tallAt = KindByPlace.one)   // kind -> share; WoodsLook.none
+WoodsLook(kinds = WoodsLook.mixed, spacing = 6.5, end = 5000, seed = 5, shareAt = KindByPlace.needlesAbove, tallAt = KindByPlace.one, detail = 1)   // kind -> share; WoodsLook.none
 WoodsLook.belts(foot, top, water = Double.NegativeInfinity)   // the woods of a mountain between two heights
 woods.near(x, z, radius)(take)                  // each Plant whose foot is there: kind, place, height, trunkRadius, crownRadius
 woods.push(place, radius = 0.3)                 // out of the trunks, for who walks
@@ -148,7 +148,8 @@ new Stones(app, land, startLook = StonesLook(), ground = null)   // types = Ston
 stones.near(x, z, radius)(take)                 // each Stone: place, radius
 Plants.model(kind, shape = 1)                   // one tree for places of your own, or Scatter(land, spacing, seed)(box)(chance)
 Plants.source(kind, shape = 1)                  // the same for a loader that reads models by their source: many cells share one
-Plants.blow(scene, plant, wind)                 // once for each model of a plant that is in the scene, or it stands still
+Plants.blow(scene, plant, wind, eye = null)      // once for each model of a plant that is in the scene, or it stands still
+new PlantsEye(app, detail = 1)                  // one for all of those, with `follow(view)` in each frame: without it their versions change by a leap
 ```
 ```scala
 val birches = Land(Lands.hills(high = 30, seed = 3), cover = (x, z) => if (Math.hypot(x, z) < 15) 0 else 0.9)   // a clearing in a wood
@@ -179,6 +180,8 @@ woods.look = WoodsLook.belts(foot = 0, top = 285, water = 0)   // by one word: b
   4 m stands at the edges. A kind is grown once, some seconds of a core, and then found in the cache.
 - **`near` is for any thread, without garbage and without a card**, and tells of trees that are not drawn yet or never will be: the same land and look are the same wood, in a `WoodsPlan` on a server too. A new place costs a tenth of a millisecond.
 - Far plants are pictures from all around, with light and shadow of their own; from a fifth of `end` on small ones are left out, bushes end at a seventh of it; beyond `end` the ground has the colour of their crowns. **Rays** see leaves without wind, and far plants as two crossed pictures.
+- **Plants go over from version to version as the eye comes nearer**, by themselves in `Woods`. `detail` of the look shows each version to so many times its distance, 2 for finer plants while the rest of the scene stays as it is; for plants of your own it is `app.scene.lod(node, NodeLod(detail = 2))` and the same `detail` of their `PlantsEye`.
+  Finer plants cost by night most: they are drawn again for the maps of each lamp that moves. Keep `AppSettings.lodBand` at 0.1 or less.
 - A plant from a file: `app.load(file, Scatter(…)(…)(…))`.
 
 ## 7. Water

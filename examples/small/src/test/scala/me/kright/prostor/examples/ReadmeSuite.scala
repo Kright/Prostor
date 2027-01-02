@@ -513,6 +513,7 @@ class ReadmeSuite extends ProstorAppTests {
     car.bend(bones)
     app.scene.lod(grass.root, NodeLod(end = 150))
     app.scene.lod(car.root, NodeLod(detail = 4))
+    WoodsLook(detail = 0.5)
     val stand = app.build("stand")(Model(Mesh.ofVersions("stand", near -> 0, far -> 0.1), iron))
     app.build("sign")(Model(Node("sign", parts = ArraySeq(MeshPart(sign, paint, limits = LodLimits(most = 1))))))
     app.scene.lod(stand.root, NodeLod(distances = ArraySeq(120)))
